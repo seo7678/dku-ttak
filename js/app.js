@@ -710,7 +710,7 @@ function renderCovSummary() {
   const s = a.slides[S.progress - 1];
   box.append(
     covBig(a, s, n),
-    h('div.cov-text', h('p.cov-suggest', suggestionText(a)), S.progress ? h('p', covEndText(a, s)) : null, ...rangeStatement(n, S.progress).map((t, i) => h('p.cov-range', { class: i ? 'cov-range--next' : '' }, t))),
+    h('div.cov-text', h('p.cov-suggest', suggestionText(a)), S.progress ? h('p', covEndText(a, s)) : null, ...rangeStatement(n, S.progress).slice(1).map((t) => h('p.cov-range.cov-range--next', t))),
     h(
       'div.cov-chips',
       h('span.c-ink', `필기 있음 ${count(STATUS.INK)}쪽`),

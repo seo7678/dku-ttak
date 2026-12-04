@@ -570,6 +570,8 @@ input:hover:not([type='range']):not([type='checkbox']):not([type='radio']), text
 
 @media (max-width: 560px) {
   .stmt__text { font-size: 16px; line-height: 1.65; }
+  .grade__label { flex-basis: 100%; }
+  .grade .btn--mark { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; }
   .hero__cta, .toolbar, .actions, .x-actions { flex-direction: column; align-items: stretch; }
   .hero__cta .btn, .toolbar .btn, .actions .btn, .x-actions .btn, .x-actions button { width: 100%; white-space: normal; text-align: center; }
   .strip-ctrl { gap: 8px; }
