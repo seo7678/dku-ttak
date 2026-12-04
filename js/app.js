@@ -7,6 +7,7 @@ import { STATUS, STATUS_LABEL } from './lib/coverage.js';
 import { cueLabel } from './lib/emphasis.js';
 import { buildPrompt, buildTranscribePrompt, INK_KIND } from './lib/prompt.js';
 import { parseReply, normalizeGuide, ReplyError, refType } from './lib/reply.js';
+import { rangeStatement, clampProgress } from './lib/rangetext.js';
 import { verifyGuide, noteOrigin, NOTE_ORIGIN } from './lib/verify.js';
 import { generateWithFallback, currentModel, DEFAULT_MODEL } from './lib/gemini.js';
 import { inkRatio, pageInk, suggestProgress } from './lib/ink.js';
@@ -633,6 +634,9 @@ function setProgress(p, manual = true) {
   $('#progress-out').textContent = txt;
   range.setAttribute('aria-valuetext', txt);
   $('#progress-reset').hidden = p === S.autoProgress;
+  const pb = $('#progress-back'), pf = $('#progress-fwd');
+  if (pb) pb.disabled = p <= 0;
+  if (pf) pf.disabled = p >= a.slides.length;
   renderCovSummary();
   renderPreviewCallout();
   renderAmount();
@@ -706,7 +710,7 @@ function renderCovSummary() {
   const s = a.slides[S.progress - 1];
   box.append(
     covBig(a, s, n),
-    h('div.cov-text', h('p.cov-suggest', suggestionText(a)), S.progress ? h('p', covEndText(a, s)) : null),
+    h('div.cov-text', h('p.cov-suggest', suggestionText(a)), S.progress ? h('p', covEndText(a, s)) : null, ...rangeStatement(n, S.progress).map((t, i) => h('p.cov-range', { class: i ? 'cov-range--next' : '' }, t))),
     h(
       'div.cov-chips',
       h('span.c-ink', `필기 있음 ${count(STATUS.INK)}쪽`),
@@ -762,6 +766,9 @@ function bindStripDrag() {
   strip.addEventListener('pointerup', end);
   strip.addEventListener('pointercancel', end);
   $('#progress-range').addEventListener('input', (e) => setProgress(Number(e.target.value)));
+  const nudge = (d) => S.analysis && setProgress(clampProgress(S.progress + d, S.analysis.slides.length));
+  $('#progress-back').addEventListener('click', () => nudge(-1));
+  $('#progress-fwd').addEventListener('click', () => nudge(1));
   $('#progress-reset').addEventListener('click', () => setProgress(S.autoProgress));
   window.addEventListener('resize', () => S.analysis && positionLine());
 }
@@ -1017,7 +1024,7 @@ function renderGuide() {
     h('div.guide-head__top', h('h1#guide-title.view__title', `${doc.course} ${doc.week}주차 복습 노트`), doc.demo ? h('span.pill.pill--demo', '예시 · 창작 데이터') : null),
     h(
       'div.guide-meta',
-      h('span', h('b', `${lab(doc, first?.slide ?? 1)}–${lab(doc, doc.progress)}쪽`), ` 정리 (전체 ${doc.total}쪽 중 · `, h('b.acc', `진도선 ${lab(doc, doc.progress)}쪽`), ' = 이 수업이 끝난 쪽)'),
+      h('span', h('b', `${lab(doc, first?.slide ?? 1)}–${lab(doc, doc.progress)}쪽`), ` 정리 · 전체 ${doc.total}쪽 중 · `, h('b.acc', '진도선'), ' = 이 수업이 끝난 쪽'),
       h('span', `만든 방법: ${doc.engine}`),
       doc.toGuideMs != null ? h('span.measure', { title: '입력을 시작한 때부터 복습 노트가 나올 때까지, 이 브라우저가 잰 시간' }, `⏱ ${formatDuration(doc.toGuideMs)} · 입력 시작부터 노트가 나오기까지 잰 시간`) : null,
     ),
@@ -1044,9 +1051,12 @@ function renderGuide() {
               renderGuide();
             },
           },
-          `${SRC_TAG[k]} ${st[k] ?? 0}문장`,
+          `${SRC_TAG[k]} ${st[k] ?? 0}문장${S.filters[k] ? '' : ' · 숨김'}`,
         ),
       ),
+      Object.values(S.filters).every((on) => !on)
+        ? h('span.verify__allhidden', { role: 'status' }, h('span', '모든 출처를 숨겼어요'), h('button.btn.btn--small', { type: 'button', onClick: () => { for (const k of Object.keys(S.filters)) S.filters[k] = true; renderGuide(); } }, '모두 보기'))
+        : null,
       h(
         'p.verify__note',
         h('b', '교안'),
@@ -1210,7 +1220,7 @@ function renderQuestion(wrap) {
   const done = q.pos;
   const total = q.queue.length;
   wrap.append(
-    h('div.quiz__top', h('h1#quiz-title.view__title', q.round === 1 ? '떠올리기 퀴즈' : `다시 풀기 · ${q.round - 1}회차`), h('span.small', `문제 ${done + 1} / ${total}`)),
+    h('div.quiz__top', h('h1#quiz-title.view__title', q.round === 1 ? '떠올리기 퀴즈' : `다시 풀기 · ${q.round - 1}회차`), h('span.small', `문제 ${done + 1}/${total}`)),
     h('div.quiz__progress', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done), 'aria-label': '진행' }, h('i', { style: { '--p': `${(done / total) * 100}%` } })),
   );
   const card = h('div.qcard');
@@ -1246,9 +1256,9 @@ function renderQuestion(wrap) {
       'div.grade',
       { role: 'group', 'aria-label': '스스로 채점' },
       h('span.grade__label', '스스로 채점'),
-      h('button.btn.btn--mark.btn--o', { type: 'button', onClick: () => doGrade('o') }, '○ 맞음'),
-      h('button.btn.btn--mark.btn--t', { type: 'button', onClick: () => doGrade('t') }, '△ 애매'),
-      h('button.btn.btn--mark.btn--x', { type: 'button', onClick: () => doGrade('x') }, '✕ 틀림'),
+      h('button.btn.btn--mark.btn--o', { type: 'button', onClick: () => doGrade('o') }, '○ 맞았어요'),
+      h('button.btn.btn--mark.btn--t', { type: 'button', onClick: () => doGrade('t') }, '△ 애매해요'),
+      h('button.btn.btn--mark.btn--x', { type: 'button', onClick: () => doGrade('x') }, '✕ 틀렸어요'),
     ),
   );
   wrap.append(card);

@@ -39,6 +39,7 @@ const PRECACHE = [
   'js/lib/prompt.js',
   'js/lib/quality.js',
   'js/lib/quiz.js',
+  'js/lib/rangetext.js',
   'js/lib/reply.js',
   'js/lib/selfcheck.js',
   'js/lib/session.js',
