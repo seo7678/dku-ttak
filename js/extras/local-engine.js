@@ -3,10 +3,10 @@ import { buildLocalGuide } from '../lib/localguide.js';
 
 const T = {
   title: 'AI 없이 정리하기',
-  body: '교안·필기 정리본 — 새로 지어낸 문장 없이 원문만 묶어요',
+  body: '교안·필기를 쪽별로 묶은 복습 노트 — 새로 지어낸 문장 없이 원문만 묶어요',
   hint: '설명을 풀어 써 주지는 않아요. 풀어 쓴 설명이 필요하면 AI 방식을 쓰세요.',
   button: 'AI 없이 복습 노트 만들기',
-  fallback: 'AI 연결이 안 됐어요. 진도선은 그대로예요 — AI 없이 먼저 정리해 둘 수 있어요.',
+  fallback: 'AI로 만들지 못했어요. 진도선은 그대로예요 — AI 없이 먼저 복습 노트를 만들어 둘 수 있어요.',
   inkOnly: '손필기 그림은 이 방식으로 읽지 못해요. 교안 문장만으로 정리해요.',
 };
 
@@ -67,7 +67,7 @@ export function mount() {
       try {
         if (!input) return;
         const guide = buildLocalGuide(input);
-        document.dispatchEvent(new CustomEvent('ttak:use-guide', { detail: { text: JSON.stringify(guide), engine: 'AI 없이 정리 (교안·필기 정리본)' } }));
+        document.dispatchEvent(new CustomEvent('ttak:use-guide', { detail: { text: JSON.stringify(guide), engine: 'AI 없이 정리 (교안·필기 복습 노트)' } }));
       } catch (err) { console.warn('local-engine run failed', err); }
     });
   } catch (err) {

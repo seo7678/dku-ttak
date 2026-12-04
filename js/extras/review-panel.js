@@ -1,10 +1,12 @@
 // 쌓아 두고 다시 보기 + 시험 범위 모으기. Deck lives in localStorage['ttak.v3.deck'].
+import { notifyStorageFull } from '../ui/dom.js';
 import { DECK_KEY, loadDeck, addQuiz, grade, dueCards, examSet, examCards, stats, localYmd, cardId } from '../lib/srs.js';
 
 let deck = { v: 1, cards: {} };
 let last = { course: '', week: 1, demo: false };
 let exam = { course: '', from: null, to: null };
 const MOUNTS = ['x-review-home', 'x-review-quiz'];
+let mountId = 'home'; // makes ids unique per mount
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -18,7 +20,7 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 const today = () => localYmd();
-function save() { try { localStorage.setItem(DECK_KEY, JSON.stringify(deck)); } catch {} }
+function save() { try { localStorage.setItem(DECK_KEY, JSON.stringify(deck)); } catch { notifyStorageFull(); } }
 function load() { try { deck = loadDeck(localStorage.getItem(DECK_KEY)); } catch { deck = loadDeck(null); } }
 
 let handledGuide = null, handledQuiz = null;
@@ -88,19 +90,19 @@ function examBox(s) {
   const all = examCards(deck, range);
   const nx = all.filter((c) => c.log.length && c.log[c.log.length - 1][1] === 'x').length;
   const rerender = () => render();
-  const cSel = el('select', { id: 'x-exam-course' }, s.courses.map((c) => el('option', { value: c.course, selected: c.course === exam.course ? true : null }, c.course)));
+  const cSel = el('select', { id: `x-exam-course-${mountId}` }, s.courses.map((c) => el('option', { value: c.course, selected: c.course === exam.course ? true : null }, c.course)));
   cSel.addEventListener('change', () => { exam = { course: cSel.value, from: null, to: null }; rerender(); });
   const wOpts = (cur) => weeks.map((w) => el('option', { value: w, selected: w === cur ? true : null }, `${w}주차`));
-  const fSel = el('select', { id: 'x-exam-from', 'aria-label': '시작 주차' }, wOpts(exam.from));
-  const tSel = el('select', { id: 'x-exam-to', 'aria-label': '끝 주차' }, wOpts(exam.to));
+  const fSel = el('select', { id: `x-exam-from-${mountId}`, 'aria-label': '시작 주차' }, wOpts(exam.from));
+  const tSel = el('select', { id: `x-exam-to-${mountId}`, 'aria-label': '끝 주차' }, wOpts(exam.to));
   fSel.addEventListener('change', () => { exam.from = Number(fSel.value); rerender(); });
   tSel.addEventListener('change', () => { exam.to = Number(tSel.value); rerender(); });
   box.append(
     el('h3', { class: 'x-panel__title' }, '시험 범위 모으기'),
-    el('div', { class: 'field' }, el('label', { for: 'x-exam-course' }, '과목'), cSel),
+    el('div', { class: 'field' }, el('label', { for: `x-exam-course-${mountId}` }, '과목'), cSel),
     weeks.length < 2
       ? el('p', {}, `${weeks[0]}주차`)
-      : el('div', { class: 'field' }, el('span', { class: 'x-exam-range' }, `${exam.from}주차 ~ ${exam.to}주차`), el('div', { class: 'x-actions' }, el('label', { for: 'x-exam-from', class: 'x-exam-lab' }, '시작 주차', fSel), el('label', { for: 'x-exam-to', class: 'x-exam-lab' }, '끝 주차', tSel))),
+      : el('div', { class: 'field' }, el('span', { class: 'x-exam-range' }, `${exam.from}주차 ~ ${exam.to}주차`), el('div', { class: 'x-actions' }, el('label', { for: `x-exam-from-${mountId}`, class: 'x-exam-lab' }, '시작 주차', fSel), el('label', { for: `x-exam-to-${mountId}`, class: 'x-exam-lab' }, '끝 주차', tSel))),
     el('p', { class: 'x-hint' }, `배운 범위 안 문제 ${all.length}개${nx ? ` (✕였던 것 ${nx}개 먼저)` : ''}`),
     el('div', { class: 'x-actions' }, el('button', { type: 'button', class: 'btn', disabled: all.length ? null : true, onclick: () => session(examSet(deck, range)) }, '틀린 것부터 풀기')),
   );
@@ -115,6 +117,7 @@ function render() {
       if (!m) continue;
       m.replaceChildren();
       m.hidden = !has;
+      mountId = id.replace('x-review-', '');
       if (has) m.append(panel());
     }
   } catch (e) { console.warn('review panel render failed', e); }

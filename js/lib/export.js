@@ -39,11 +39,8 @@ export function guideToMarkdown(doc) {
     sec('헷갈리기 쉬운 점', s.pitfalls);
     if (s.evidence?.length) {
       L.push('');
-      L.push('<details><summary>필기 근거</summary>');
-      L.push('');
+      L.push('필기 근거:');
       s.evidence.forEach((e) => L.push(`- ${e.id} (${ORIGIN_LABEL[e.origin] || '필기'}): ${e.text}`));
-      L.push('');
-      L.push('</details>');
     }
     L.push('');
   }
@@ -52,7 +49,7 @@ export function guideToMarkdown(doc) {
     L.push('');
     doc.questions.forEach((q, i) => {
       L.push(`${i + 1}. [${q.type}${q.slide ? ` · ${lab(q.slide)}쪽` : ''}] ${q.question}`);
-      L.push(`   <details><summary>정답</summary>${q.answer}</details>`);
+      L.push(`   정답: ${q.answer}`);
     });
     L.push('');
   }
@@ -158,9 +155,7 @@ export function buildSurveyResult(answers, meta = {}, now = new Date()) {
     `- 떠올리기 퀴즈 첫 시도 ${pct(measured.quizFirstPct)} → 다시 풀기 후 ${pct(measured.quizAfterPct)}${measured.quizTotal ? ` (${measured.quizTotal}문항)` : ''}`,
     `- 진도선: 전체 ${measured.slides ?? '—'}쪽 중 제안 ${measured.suggested ?? '—'}쪽 → 최종 ${measured.progress ?? '—'}쪽${measured.adjusted ? ` (직접 ${measured.adjusted > 0 ? '+' : ''}${measured.adjusted}쪽 조정)` : ''}`,
     `- 필기: 필기 있음 ${measured.noted ?? '—'}쪽 · 필기 조금 ${measured.light ?? '—'}쪽 · 강조 ${measured.emphasis ?? '—'}곳 · 타이핑 필기 ${measured.noteLines ?? '—'}줄${inkText ? ` · ${inkText}` : ''}`,
-    `- 엔진: ${measured.engine ?? '—'}${measured.demo ? ' (예시 데이터)' : ''}`,
-    '',
-    'JSON: ' + JSON.stringify(json),
+    `- 만든 방법: ${measured.engine ?? '—'}${measured.demo ? ' (예시 데이터)' : ''}`,
   ].join('\n');
   return { ok: missing.length === 0, missing, json, text };
 }

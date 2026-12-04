@@ -50,12 +50,12 @@ export function mount() {
         panel.append(kv);
         const ul = el('ul');
         for (const c of checks) ul.append(el('li', null, `${c.ok === true ? '통과' : c.ok === false ? '실패' : '건너뜀'} · ${c.label}${c.ok === true || !c.detail ? '' : ` (${c.detail})`}`));
-        panel.append(ul, el('p', 'x-hint', `브라우저 내장 AI(한국어): ${AI_WORD[ai] || '지원 안 함'} — 이 앱은 아직 쓰지 않아요`));
+        panel.append(ul, el('p', 'x-hint', `브라우저 내장 AI(한국어): ${AI_WORD[ai] || '지원 안 함'} (이 앱은 쓰지 않아요)`));
         out.append(panel);
         copy.hidden = false;
       } catch (e) {
         out.textContent = '';
-        out.append(el('p', 'x-flag', `점검을 실행하지 못했어요: ${e.message || e}`));
+        out.append(el('p', 'x-flag', '점검을 실행하지 못했어요. 페이지를 새로 고친 뒤 다시 눌러 주세요.'));
       } finally {
         btn.disabled = false;
       }

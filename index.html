@@ -6,7 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'" />
   <meta name="referrer" content="no-referrer" />
   <title>딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트</title>
-  <meta name="description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만듭니다. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시합니다." />
+  <meta name="description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만들어요. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시해요." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트" />
+  <meta property="og:description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만들어요. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시해요." />
+  <meta property="og:url" content="https://seo7678.github.io/dku-ttak/" />
   <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="vendor/pretendard/pretendard.css" />
@@ -32,9 +36,9 @@
         <a href="#/survey" data-nav="survey">후기</a>
         <a href="#/about" data-nav="about">소개</a>
       </nav>
-      <button class="btn btn--icon present-btn" type="button" id="present-open" aria-label="발표 모드 — QR 코드 크게 보기" title="발표 모드 (QR)">
+      <button class="btn btn--icon present-btn" type="button" id="present-open" aria-label="휴대폰으로 열기 — QR 코드 크게 보기" title="휴대폰으로 열기 (QR)">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        <span class="present-btn__label">발표 모드</span>
+        <span class="present-btn__label">휴대폰으로 열기</span>
       </button>
     </div>
   </header>
@@ -178,7 +182,7 @@
               <label class="check"><input type="radio" name="ink-kind" value="mine" checked /> 내 필기</label>
               <label class="check"><input type="radio" name="ink-kind" value="pan" /> <span>교수님 판서본 <small>(수업 뒤 교수님이 올려 주신 필기 포함 교안)</small></span></label>
             </div>
-            <p class="hint">교수님이 판서본을 올려 주시는 수업이면 그 PDF를 넣으세요 — 판서가 있는 쪽이 실제로 수업한 쪽입니다.</p>
+            <p class="hint">교수님이 판서본을 올려 주시는 수업이면 그 PDF를 넣으세요 — 판서가 있는 쪽이 실제로 수업한 쪽이에요.</p>
             <label class="drop drop--ink" for="ink-file">
               <input id="ink-file" type="file" accept="application/pdf,.pdf" />
               <span class="drop__icon drop__icon--ink" aria-hidden="true">필기</span>
@@ -222,7 +226,7 @@
           <button class="btn btn--ghost" type="button" data-action="demo-fill">예시 수업 채우기</button>
           <span class="actions__aside">예시 파일: <a href="samples/sample-slides.pdf" download>교안 PDF</a> · <a href="samples/sample-slides-notes.pdf" download>필기한 교안 PDF</a> · <a href="samples/sample-notes.txt" download>타이핑 필기 TXT</a></span>
         </div>
-        <p class="error" id="input-error" role="alert" hidden></p>
+        <div class="error err-summary" id="input-error" role="alert" tabindex="-1" hidden></div>
       </form>
 
       <!-- STEP 2 -->
@@ -316,7 +320,7 @@
 
         <div class="pane" id="pane-gemini" role="tabpanel" aria-labelledby="eng-gemini" hidden>
           <div class="notice">
-            <b>내 키로, 내 브라우저에서 바로 호출해요.</b> 키는 이 기기의 브라우저 저장소(localStorage)에만 저장할 수 있고, 이 사이트 서버는 없어요. 진도선 안쪽 교안·필기<span id="gemini-ink-note"></span>가 Google Gemini로 전송되고 Google 약관이 적용돼요. 공용 PC라면 저장하지 마세요.
+            <b>내 키로, 내 브라우저에서 바로 호출해요.</b> 키는 이 기기의 브라우저에만 저장할 수 있고, 이 사이트 서버는 없어요. 진도선 안쪽 교안·필기<span id="gemini-ink-note"></span>가 Google Gemini로 전송되고 Google 약관이 적용돼요. 공용 PC라면 저장하지 마세요.
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 키 받기</a>
           </div>
           <p class="hint">버튼 한 번으로 노트를 만들어요. 키는 Google AI Studio에서 따로 받아요(구독과는 별개예요).</p>
@@ -367,9 +371,10 @@
     <section class="view view--survey" data-view="survey" aria-labelledby="survey-title" hidden>
       <div class="view__head">
         <h1 id="survey-title" class="view__title">사용 후기</h1>
-        <p class="view__lead">1분이면 끝나요. 결과는 서버로 가지 않고 <b>복사할 수 있는 글</b>로 만들어져요. 카카오톡이나 메일로 만든 사람에게 보내 주시면 다음 버전에 반영할게요.</p>
+        <p class="view__lead">1분이면 끝나요. 결과는 서버로 가지 않고 <b>복사할 수 있는 글</b>로 만들어져요. 복사한 글은 아래 ‘후기 보내기’로 남겨 주세요(GitHub 로그인 필요). 서버로는 아무것도 가지 않아요.</p>
       </div>
       <form class="panel" id="survey-form" novalidate></form>
+      <a class="btn btn--ghost" id="survey-issue-tpl" href="https://github.com/seo7678/dku-ttak/issues/new?title=%EC%82%AC%EC%9A%A9%20%ED%9B%84%EA%B8%B0" target="_blank" rel="noopener" hidden>후기 보내기</a>
       <div class="panel" id="survey-result" hidden></div>
     </section>
 
@@ -405,8 +410,8 @@
             <tr><td>★·중요·시험 표시와 “다음 시간” 메모 찾기</td><td>아니요</td><td>내 브라우저</td></tr>
             <tr><td>AI 답의 근거 번호 확인 · 진도선 밖 내용 빼기</td><td>아니요</td><td>내 브라우저</td></tr>
             <tr><td>복습 노트 문장과 퀴즈 문제 쓰기 (Gemini 키로 만들면 손글씨 읽기 포함)</td><td><b>예</b> — 내가 고른 AI. 요청문을 복사해 내 ChatGPT·Gemini·Claude 창에 붙여넣거나, Gemini API 키로 바로 만들어요</td><td>내가 고른 AI 서비스</td></tr>
-            <tr><td>주차 기록 · 시간 측정 · 퀴즈 점수</td><td>아니요</td><td>이 기기의 브라우저 저장소</td></tr>
-            <tr><td>교안 PDF · 필기 (새로고침 대비 임시 저장, 7일)</td><td>아니요</td><td>이 브라우저 (IndexedDB) — 「내 기록 모두 지우기」로 삭제</td></tr>
+            <tr><td>주차 기록 · 시간 측정 · 퀴즈 점수</td><td>아니요</td><td>이 기기의 브라우저</td></tr>
+            <tr><td>교안 PDF · 필기 (새로고침 대비 임시 저장, 7일)</td><td>아니요</td><td>이 브라우저 안 — 「내 기록 모두 지우기」로 삭제</td></tr>
           </tbody>
         </table>
       </div>
@@ -415,7 +420,7 @@
         <ul>
           <li>PDF 글자 읽기: pdf.js로 쪽마다 글자를 꺼내요.</li>
           <li>필기가 있는 쪽 찾기: 깨끗한 교안과 필기한 교안을 같은 크기의 그림으로 바꿔 쪽마다 픽셀을 비교해요. 원본 글자가 1–2px 밀린 것은 필기로 세지 않아요.</li>
-          <li>타이핑 필기 ↔ 쪽 짝짓기: 쪽 번호 표시(p.12, 12쪽 등)를 먼저 쓰고, 번호가 없는 줄은 한글 글자 묶음 TF-IDF 유사도와 필기 순서로 쪽을 정해요.</li>
+          <li>타이핑 필기 ↔ 쪽 짝짓기: 쪽 번호 표시(p.12, 12쪽 등)를 먼저 쓰고, 번호가 없는 줄은 단어가 겹치는 정도(TF-IDF 유사도)와 필기 순서로 쪽을 정해요.</li>
           <li>강조 · “다음 시간” 메모: 정해 둔 표시 목록(★, !, 중요, 시험, 외워, 헷갈, 기출 등)으로 찾아요.</li>
         </ul>
       </details>
@@ -426,13 +431,13 @@
           <li>교안은 수강생 개인 학습용으로만 쓰고, 복습 노트·교안을 다른 사람과 공유하지 마세요.</li>
           <li>이 사이트에는 서버가 없어서, 교안과 필기가 이 사이트로 올라가지 않아요. 분석·추적 도구도 없어요.</li>
           <li>복습 노트를 AI로 만들 때만 내용이 내가 고른 AI로 가요: ① 붙여넣기 방식은 내가 복사해 붙여넣은 요청문(과 내가 첨부한 필기 사진), ② Gemini 키 방식은 “Gemini로 만들기”를 눌렀을 때 같은 요청문과 진도선 안쪽 필기한 교안 페이지 그림이 Google로 가요.</li>
-          <li>주차 기록·최근 복습 노트·시간 측정은 이 기기의 브라우저 저장소에만 남고, 아래 버튼으로 지울 수 있어요.</li>
+          <li>주차 기록·최근 복습 노트·시간 측정은 이 기기의 브라우저에만 남고, 아래 버튼으로 지울 수 있어요.</li>
           <li>교안 PDF와 필기는 새로고침에 대비해 이 브라우저에 7일간 임시 저장돼요(서버로 가지 않아요). 「내 기록 모두 지우기」로 바로 지울 수 있어요.</li>
         </ul>
       </div>
       <p><button class="btn btn--ghost" type="button" id="wipe-data">이 브라우저의 내 기록 모두 지우기</button></p>
 
-      <h2>한계 (솔직하게)</h2>
+      <h2>한계</h2>
       <ul>
         <li>진도선은 “필기가 있는 마지막 쪽”이에요. 필기 없이 지나간 쪽이 마지막이었거나, 다음 쪽에 미리 적어 둔 메모가 있으면 틀릴 수 있어요. 필기를 거의 안 했다면 더 그래요. 그래서 “오늘 수업 어디까지 나갔나요?”에서 꼭 확인하고 선을 옮길 수 있게 했어요.</li>
         <li>필기한 교안 비교는 같은 교안 파일에 필기한 경우에 맞아요. 쪽 순서가 바뀌었거나 다른 판의 교안이면 쪽이 어긋나요 (쪽 수가 다르면 겹치는 쪽만 비교하고 알려 드려요).</li>
@@ -455,8 +460,8 @@
   </main>
 
   <footer class="footer">
-    <p>딱 거기까지 · 2026 단국대학교 CTL Membership 역량 공모전 출품작 (CTL = 단국대 교수학습개발센터) · 서버 없음, 추적 없음</p>
-    <p class="small">예시 데이터는 창작물입니다. 교안은 개인 학습용으로만 쓰고 공유하지 마세요.</p>
+    <p>딱 거기까지 · 2026 단국대학교 CTL Membership 역량 공모전 출품작 · 서버 없음, 추적 없음</p>
+    <p class="small">예시 데이터는 창작물이에요. 교안은 개인 학습용으로만 쓰고 공유하지 마세요.</p>
     <div id="x-net" hidden></div>
   </footer>
 

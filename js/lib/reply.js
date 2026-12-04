@@ -69,7 +69,8 @@ function tryParse(s) {
 /**
  * Extract the guide JSON object from a reply. Throws ReplyError with a Korean, user-facing message.
  */
-export function extractJson(reply) {
+export function extractJson(reply, { engine = 'paste' } = {}) {
+  const viaGemini = engine === 'gemini';
   const text = String(reply ?? '').replace(/^﻿/, '').trim();
   if (!text) throw new ReplyError('붙여넣은 내용이 비어 있어요.', 'AI 채팅의 답변 전체를 복사해서 붙여넣어 주세요.');
   const candidates = [];
@@ -98,6 +99,12 @@ export function extractJson(reply) {
     const guideLike = parsed.find((p) => looksLikeGuide(p.value));
     if (guideLike) return guideLike.value;
     if (parsed.length) return parsed[0].value;
+  }
+  if (viaGemini) {
+    throw new ReplyError(
+      'Gemini가 JSON 형식으로 답하지 않았어요.',
+      '다시 한 번 눌러 보세요. 계속 안 되면 “내 AI 채팅에 붙여넣기”를 써 주세요.',
+    );
   }
   if (sawUnterminated) {
     throw new ReplyError(
@@ -258,6 +265,6 @@ export function normalizeGuide(raw) {
 }
 
 /** One call: dirty text → normalized guide. */
-export function parseReply(text) {
-  return normalizeGuide(extractJson(text));
+export function parseReply(text, opts) {
+  return normalizeGuide(extractJson(text, opts));
 }

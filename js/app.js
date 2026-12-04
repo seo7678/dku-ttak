@@ -1,5 +1,5 @@
 // 딱 거기까지 — UI controller. Logic lives in ./lib (pure, tested); this file only wires DOM.
-import { $, $$, h, svg, clear, toast, copyText, download, readFileText, store } from './ui/dom.js';
+import { $, $$, h, svg, clear, toast, notifyStorageFull, copyText, download, readFileText, store } from './ui/dom.js';
 import { extractPdfPages, renderGrayPages, renderJpegPages, qrSvg } from './ui/vendor.js';
 import { parseSlides, slidesFromPages } from './lib/parse.js';
 import { analyzeLecture } from './lib/pipeline.js';
@@ -12,6 +12,8 @@ import { generateWithFallback, currentModel, DEFAULT_MODEL } from './lib/gemini.
 import { inkRatio, pageInk, suggestProgress } from './lib/ink.js';
 import { saveWeek, getCarryOver, mergeCarryOver, loadCourses, memoryStorage, courseKey } from './lib/weeks.js';
 import { guideToMarkdown, SURVEY_ITEMS, BASELINE_ITEMS, PROGRESS_OFF_OPTIONS, buildSurveyResult } from './lib/export.js';
+import { pdfErrorMessage, PDF_NO_TEXT_MESSAGE, readPdfHead } from './lib/pdferror.js';
+import { notesTooLarge, NOTES_TOO_BIG, capList } from './lib/limits.js';
 import * as Q from './lib/quiz.js';
 import { emptyRun, mark, runSummary, formatDuration, loadRun, saveRun } from './lib/metrics.js';
 import * as DEMO from './data/demo-lecture.js';
@@ -200,11 +202,59 @@ function updateCarry() {
   }
 }
 
-function inputError(msg) {
-  const e = $('#input-error');
-  e.textContent = msg;
-  e.hidden = !msg;
-  if (msg) e.scrollIntoView({ block: 'center' });
+const FIELD_LABEL = { course: '#course', pdf: '#pdf-file', slides: '#slides-text', notes: '#notes' };
+
+function markInvalid(ids) {
+  for (const sel of Object.values(FIELD_LABEL)) {
+    const el = $(sel);
+    if (el) el.removeAttribute('aria-invalid');
+  }
+  for (const id of ids) $(id)?.setAttribute('aria-invalid', 'true');
+}
+
+/**
+ * Input problems summary. `problems` = string | [{ msg, field }] ; falsy clears it. Never touches what the user typed.
+ * Each problem is a link that moves focus to its field.
+ */
+function inputError(problems) {
+  const box = $('#input-error');
+  const list = (Array.isArray(problems) ? problems : problems ? [{ msg: problems }] : []).filter((p) => p && p.msg);
+  clear(box);
+  box.hidden = !list.length;
+  markInvalid(list.map((p) => p.field).filter(Boolean));
+  if (!list.length) return;
+  box.append(
+    h('span.err-summary__tag', '오류'),
+    ' ',
+    h('h3.err-summary__title', '입력을 확인해 주세요'),
+    h(
+      'ul.err-summary__list',
+      list.map((p) =>
+        h(
+          'li',
+          p.field
+            ? h(
+                'a',
+                {
+                  href: p.field,
+                  onClick: (ev) => {
+                    ev.preventDefault();
+                    const t = $(p.field);
+                    if (t) {
+                      t.focus();
+                      t.scrollIntoView({ block: 'center' });
+                    }
+                  },
+                },
+                p.msg,
+              )
+            : p.msg,
+        ),
+      ),
+    ),
+  );
+  box.scrollIntoView({ block: 'center' });
+  box.focus();
 }
 
 function clearInk() {
@@ -296,10 +346,19 @@ async function compareInk() {
     S.ink = r;
     renderInkStatus();
   } catch (e) {
-    if (S.inkBusy === job) status.textContent = `필기한 교안을 비교하지 못했어요: ${e?.message || e}. 인터넷 연결을 확인하거나 타이핑 필기를 써 주세요.`;
+    if (S.inkBusy === job) {
+      console.warn('ink pdf compare failed', e);
+      const msg = await pdfReadMessage(e, file, 'ink');
+      status.textContent = `필기한 교안을 비교하지 못했어요. ${msg}`;
+    }
   } finally {
     if (S.inkBusy === job) S.inkBusy = null;
   }
+}
+
+async function pdfReadMessage(e, file, kind) {
+  const head = await readPdfHead(file);
+  return pdfErrorMessage({ name: e?.name, size: file?.size, head, kind });
 }
 
 function renderInkStatus() {
@@ -322,9 +381,21 @@ async function analyze() {
   inputError('');
   const course = $('#course').value.trim();
   const week = Number($('#week').value) || 1;
-  if (!course) return inputError('과목명을 적어 주세요. 주차 이어가기에 쓰여요.');
+  const problems = [];
+  if (!course) problems.push({ msg: '과목명을 적어 주세요. 주차 이어가기에 쓰여요.', field: FIELD_LABEL.course });
   let slides = currentSlides();
-  if (!slides || !slides.length) return inputError(S.slidesMode === 'pdf' ? '교안 PDF를 올리거나 “텍스트 붙여넣기”로 교안을 넣어 주세요.' : '교안 텍스트를 붙여넣어 주세요.');
+  if (!slides || !slides.length) {
+    problems.push(
+      S.slidesMode === 'pdf'
+        ? { msg: '교안 PDF를 올리거나 “텍스트 붙여넣기”로 교안을 넣어 주세요.', field: FIELD_LABEL.pdf }
+        : { msg: '교안 텍스트를 붙여넣어 주세요.', field: FIELD_LABEL.slides },
+    );
+  }
+  if (problems.length) {
+    const ntext = $('#notes').value;
+    if (notesTooLarge(ntext)) problems.push({ msg: NOTES_TOO_BIG, field: FIELD_LABEL.notes });
+    return inputError(problems);
+  }
   if (S.inkBusy) {
     const btn = $('#analyze-btn');
     btn.disabled = true;
@@ -337,13 +408,14 @@ async function analyze() {
     }
   }
   const notesText = $('#notes').value;
+  if (notesTooLarge(notesText)) return inputError([{ msg: NOTES_TOO_BIG, field: FIELD_LABEL.notes }]);
   const ink = S.ink ? { ratios: S.ink.ratios, statuses: S.ink.statuses, kind: S.inkKind } : null;
   if (!notesText.trim() && !ink) {
-    return inputError(S.inkFile && !S.pdfFile ? '필기한 교안을 비교하려면 ① 교안도 PDF로 올려 주세요. 아니면 타이핑 필기(b)를 넣어 주세요.' : '필기를 넣어 주세요 — 필기한 교안 PDF(a) 또는 타이핑 필기(b) 중 하나면 돼요.');
+    return inputError([{ msg: S.inkFile && !S.pdfFile ? '필기한 교안을 비교하려면 ① 교안도 PDF로 올려 주세요. 아니면 타이핑 필기(b)를 넣어 주세요.' : '필기를 넣어 주세요 — 필기한 교안 PDF(a) 또는 타이핑 필기(b) 중 하나면 돼요.', field: FIELD_LABEL.notes }]);
   }
   if (S.carry && $('#carry-merge')?.checked) slides = mergeCarryOver(S.carry, slides);
   const a = analyzeLecture({ slides, notesText, ink });
-  if (!a.notes.items.length && !ink) return inputError('필기에서 글을 찾지 못했어요. 내용이 맞는지 확인해 주세요.');
+  if (!a.notes.items.length && !ink) return inputError([{ msg: '필기에서 글을 찾지 못했어요. 내용이 맞는지 확인해 주세요.', field: FIELD_LABEL.notes }]);
   S.analysis = a;
   S.input = { course, week };
   S.isDemo = isDemoInput(slides);
@@ -405,11 +477,12 @@ function renderCoverage() {
         'li.empty-note',
         a.notes.items.length
           ? '★ · ! · 중요 · 시험 · 외워 · 헷갈 · 기출 같은 표시를 찾지 못했어요.'
-          : '강조 표시는 타이핑 필기에서 찾아요. 필기한 교안 그림 속 ★·동그라미는 AI 엔진(Gemini, 내 AI 채팅)이 그림을 보고 읽어요.',
+          : '강조 표시는 타이핑 필기에서 찾아요. 필기한 교안 그림 속 ★·동그라미는 AI(Gemini, 내 AI 채팅)가 그림을 보고 읽어요.',
       ),
     );
   }
-  for (const e of cov.emphasis) {
+  const emCap = capList(cov.emphasis);
+  for (const e of emCap.shown) {
     const s = a.slides.find((x) => x.index === e.slideIndex);
     list.append(
       h(
@@ -419,6 +492,7 @@ function renderCoverage() {
       ),
     );
   }
+  if (emCap.rest) list.append(h('li.empty-note', `외 ${emCap.rest}곳`));
   renderPreviewCallout();
   renderAmount();
   renderSlideRows();
@@ -494,7 +568,8 @@ function renderSlideRows() {
   const ol = $('#slide-rows');
   clear(ol);
   const noteById = new Map(a.notes.items.map((x) => [x.id, x]));
-  a.coverage.slides.forEach((p, i) => {
+  const rowCap = capList(a.coverage.slides);
+  rowCap.shown.forEach((p, i) => {
     const s = a.slides[i];
     const gap = p.status === STATUS.NONE && p.index <= S.progress;
     ol.append(
@@ -511,21 +586,28 @@ function renderSlideRows() {
         p.noteIds.length
           ? h(
               'ul.slide-row__notes',
-              p.noteIds.map((id) => {
-                const x = noteById.get(id);
-                return h('li', refChip(id), ' ', x.anchored ? null : h('span.loose', { title: '쪽 번호 없이 적은 줄 — 내용으로 이 쪽을 찾았어요' }, '번호 없음 '), x.text);
-              }),
+              [
+                ...capList(p.noteIds, 30).shown.map((id) => {
+                  const x = noteById.get(id);
+                  return h('li', refChip(id), ' ', x.anchored ? null : h('span.loose', { title: '쪽 번호 없이 적은 줄 — 내용으로 이 쪽을 찾았어요' }, '번호 없음 '), x.text);
+                }),
+                p.noteIds.length > 30 ? h('li.empty-note', `외 ${p.noteIds.length - 30}줄`) : null,
+              ],
             )
           : null,
       ),
     );
   });
+  if (rowCap.rest) ol.append(h('li.empty-note', `외 ${rowCap.rest}쪽`));
   const box = $('#unplaced');
   clear(box);
   if (a.coverage.unplaced.length) {
     box.append(
       h('p.small', '어느 쪽에도 붙지 않은 필기 (진도에는 안 써요):'),
-      h('ul.slide-row__notes', a.coverage.unplaced.map((id) => h('li', refChip(id), ' ', noteById.get(id)?.text ?? ''))),
+      h('ul.slide-row__notes', [
+        ...capList(a.coverage.unplaced).shown.map((id) => h('li', refChip(id), ' ', noteById.get(id)?.text ?? '')),
+        a.coverage.unplaced.length > 50 ? h('li.empty-note', `외 ${a.coverage.unplaced.length - 50}줄`) : null,
+      ]),
     );
   }
 }
@@ -694,7 +776,7 @@ function inkPagesWithin(progress) {
 
 function toGenerate() {
   if (!S.analysis || !S.progress) return;
-  const saved = saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: S.analysis.slides });
+  const saved = saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: S.analysis.slides, onFail: notifyStorageFull });
   if (saved) toast(`${S.input.week}주차 진도선(${saved.stoppedLabel}쪽)을 저장했어요 — 다음 주에 이어서 보여 드려요`, 2800);
   selectEngine(S.isDemo ? 'demo' : S.engine === 'demo' ? 'paste' : S.engine);
   showStep(3);
@@ -731,7 +813,7 @@ function refreshGenerate() {
   $('#demo-pane-text').textContent = S.isDemo
     ? S.progress === S.autoProgress
       ? '예시 수업이라 미리 만들어 둔 복습 노트를 바로 보여 드려요. (내 수업은 옆의 두 방법으로 만들어요.)'
-      : `미리 만든 예시 복습 노트는 진도선 ${S.autoProgress}쪽 기준이에요. 지금 진도선(${S.progress}쪽)에 맞춰 밖의 쪽은 빼고 보여 드려요.`
+      : `미리 만든 예시 복습 노트는 진도선 ${S.autoProgress}쪽 기준이에요. 지금 진도선(${S.progress}쪽)에 맞춰 그 뒤 쪽은 빼고 보여 드려요.`
     : '예시 결과는 “예시 수업 채우기”로 넣은 예시에서만 쓸 수 있어요.';
   xEmit('ready', { promptInput, progress: S.progress, total: a.slides.length, course: S.input.course, week: S.input.week });
 }
@@ -758,7 +840,10 @@ function showBoxError(sel, err) {
     return;
   }
   box.hidden = false;
-  box.append(h('b', err.message || String(err)));
+  // Only Korean, user-facing messages are shown; anything else (browser/library English text) goes to the console.
+  const known = /[가-힣]/.test(err.message || '');
+  if (!known) console.warn('unexpected error', err);
+  box.append(h('b', known ? err.message : '처리하는 중 문제가 생겼어요. 다시 시도해 주세요.'));
   if (err.hint) box.append(h('span', err.hint));
 }
 
@@ -769,7 +854,7 @@ async function runDemoEngine() {
     const guide = normalizeGuide(await res.json());
     finalizeGuide(guide, '예시 (미리 만든 결과)');
   } catch (e) {
-    toast(e.message || '예시 복습 노트를 불러오지 못했어요');
+    toast(/[가-힣]/.test(e?.message || '') ? e.message : '예시 복습 노트를 불러오지 못했어요');
   }
 }
 
@@ -779,7 +864,7 @@ document.addEventListener('ttak:use-guide', (e) => {
     if (!S.analysis) { toast('먼저 ‘예시 수업으로 30초 체험’을 눌러 주세요.'); return; }
     finalizeGuide(parseReply(d.text), d.engine || '내 AI 채팅 (붙여넣기)');
   } catch (err) {
-    showBoxError('#reply-error', err instanceof ReplyError ? err : new ReplyError(err.message || '알 수 없는 오류', ''));
+    showBoxError('#reply-error', err);
   }
 });
 
@@ -789,7 +874,7 @@ function runPasteEngine() {
     const guide = parseReply($('#reply-box').value);
     finalizeGuide(guide, '내 AI 채팅 (붙여넣기)');
   } catch (e) {
-    showBoxError('#reply-error', e instanceof ReplyError ? e : new ReplyError(e.message || '알 수 없는 오류', ''));
+    showBoxError('#reply-error', e);
   }
 }
 
@@ -825,12 +910,12 @@ async function runGeminiEngine() {
     };
     const { text, model: used } = await generateWithFallback({ apiKey: key, model, prompt: S.prompt.text, images, signal: geminiAbort.signal, onTry });
     status.textContent = '받았어요. 근거를 대조하는 중…';
-    const guide = parseReply(text);
+    const guide = parseReply(text, { engine: 'gemini' });
     status.textContent = '';
     finalizeGuide(guide, `Gemini API (${used})`);
   } catch (e) {
     status.textContent = '';
-    xEmit('engine-error', { engine: 'gemini', message: (e && e.message) || String(e) });
+    if (key) xEmit('engine-error', { engine: 'gemini', message: (e && e.message) || String(e) }); // no key = nothing failed
     showBoxError('#gemini-error', e);
   } finally {
     clearTimeout(timer);
@@ -887,7 +972,7 @@ function finalizeGuide(guide, engine) {
     emphasisBySlide: Object.fromEntries(cov.slides.map((p) => [p.index, [...new Set(p.emphasis.flatMap((e) => e.cues))]])),
     quizResult: null,
   };
-  saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: a.slides });
+  saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: a.slides, onFail: notifyStorageFull });
   writeJSON(KEYS.guide, S.doc);
   S.quiz = null;
   store.remove(KEYS.quiz);
@@ -1054,7 +1139,7 @@ function printGuide() {
 function downloadMd() {
   const d = S.doc;
   const md = guideToMarkdown({ ...d, labels: new Map(Object.entries(d.labels).map(([k, v]) => [Number(k), v])) });
-  const safe = `${d.course}-${d.week}주차-복습노트`.replace(/[\\/:*?"<>|\s]+/g, '_');
+  const safe = `${d.course}-${d.week}주차-복습_노트`.replace(/[\\/:*?"<>|\s]+/g, '_');
   download(`${safe}.md`, md);
   toast('Markdown(텍스트) 파일을 저장했어요');
 }
@@ -1214,7 +1299,7 @@ function renderQuizResult(wrap) {
       h('div.scorebars', bar('첫 시도', sum.first.percent, 'scorebar--first'), bar('다시 푼 뒤', sum.after.percent, 'scorebar--after')),
       h('p', `첫 시도 ○ ${sum.first.o} · △ ${sum.first.t} · ✕ ${sum.first.x} → 다시 푼 뒤 ○ ${sum.after.o} · △ ${sum.after.t} · ✕ ${sum.after.x}  (${sum.total}문제, ${sum.rounds}회차)`),
       qr?.quizMs != null ? h('p.measure', `⏱ 퀴즈 ${formatDuration(qr.quizMs)}`) : null,
-      sum.weak.length ? h('div', h('h2.sec__title', '처음에 막혔던 문제 — 복습 노트에서 다시 보기'), h('ul.weak', sum.weak.map((w) => h('li', h('span.marks', `${Q.MARK_LABEL[w.first]}→${Q.MARK_LABEL[w.last] || '·'}`), w.slide ? h('a', { href: '#/guide', onClick: () => setTimeout(() => $(`#s-${w.slide}`)?.scrollIntoView(), 50) }, `${lab(doc, w.slide)}쪽`) : null, h('span', w.question))))) : h('p', '처음부터 모두 ○ — 잘했어요!'),
+      sum.weak.length ? h('div', h('h2.sec__title', '처음에 막혔던 문제 — 복습 노트에서 다시 보기'), h('ul.weak', sum.weak.map((w) => h('li', h('span.marks', `처음 ${Q.MARK_LABEL[w.first]} → 다시 푼 뒤 ${Q.MARK_LABEL[w.last] || '·'}`), w.slide ? h('a', { href: '#/guide', onClick: () => setTimeout(() => $(`#s-${w.slide}`)?.scrollIntoView(), 50) }, `${lab(doc, w.slide)}쪽`) : null, h('span', w.question))))) : h('p', '처음부터 모두 ○ — 잘했어요!'),
       h('p.small', '점수는 스스로 채점한 결과예요.'),
       h('div.actions', h('a.btn.btn--primary', { href: '#/survey' }, '사용 후기 남기기'), h('a.btn', { href: '#/guide' }, '복습 노트로'), h('button.btn.btn--ghost', { type: 'button', onClick: () => { S.quiz = null; store.remove(KEYS.quiz); renderQuiz(); } }, '처음부터 다시')),
     ),
@@ -1293,7 +1378,7 @@ function renderSurvey() {
       h('li', `입력 시작 → 복습 노트: ${m.toGuideMs != null ? formatDuration(m.toGuideMs) : '아직 측정 안 됨'}`),
       h('li', `떠올리기 퀴즈: 첫 시도 ${pct(m.quizFirstPct)} → 다시 푼 뒤 ${pct(m.quizAfterPct)}`),
       h('li', `진도선: ${m.slides ?? '—'}쪽 중 제안 ${m.suggested ?? '—'}쪽 → 최종 ${m.progress ?? '—'}쪽${adj ? ` (직접 ${adj > 0 ? '+' : ''}${adj}쪽)` : ''}`),
-      h('li', `필기: 필기 있음 ${m.noted ?? '—'}쪽 · 강조 ${m.emphasis ?? '—'}곳 · 엔진 ${m.engine ?? '—'}${m.demo ? ' (예시 데이터)' : ''}`),
+      h('li', `필기: 필기 있음 ${m.noted ?? '—'}쪽 · 강조 ${m.emphasis ?? '—'}곳 · 만든 방법 ${m.engine ?? '—'}${m.demo ? ' (예시 데이터)' : ''}`),
     ),
   );
 }
@@ -1313,19 +1398,28 @@ function submitSurvey() {
   clear(box);
   box.hidden = false;
   const jsonText = JSON.stringify(r.json);
-  const mail = `mailto:?subject=${encodeURIComponent('[딱 거기까지] 사용 후기')}&body=${encodeURIComponent(r.text)}`;
   box.append(
-    h('h2.panel__title', '고마워요! 아래 글을 만든 사람에게 보내 주세요'),
-    h('p.small', '카카오톡이나 메일에 그대로 붙여넣으면 돼요. 서버로는 아무것도 보내지 않았어요.'),
+    h('h2.panel__title', '고마워요! 아래 글을 복사해서 남겨 주세요'),
+    h('p.small', '복사한 글은 아래 ‘후기 보내기’로 남겨 주세요(GitHub 로그인 필요). 서버로는 아무것도 가지 않아요.'),
     h('pre.result-pre', r.text),
     h(
       'div.actions',
       h('button.btn.btn--primary', { type: 'button', onClick: async () => toast((await copyText(r.text)) ? '결과 글을 복사했어요' : '복사하지 못했어요. 직접 선택해 복사해 주세요') }, '결과 글 복사'),
-      h('button.btn', { type: 'button', onClick: async () => toast((await copyText(jsonText)) ? 'JSON을 복사했어요' : '복사하지 못했어요') }, 'JSON만 복사'),
-      h('a.btn.btn--ghost', { href: mail }, '메일 앱으로 보내기'),
+      issueLink(),
+      h('button.btn.btn--ghost', { type: 'button', onClick: async () => toast((await copyText(jsonText)) ? '집계용 데이터를 복사했어요' : '복사하지 못했어요') }, '집계용 데이터만 복사'),
     ),
   );
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** “후기 보내기” link: a plain navigation link kept in index.html (not a fetch); cloned so it survives re-rendering. */
+function issueLink() {
+  const tpl = $('#survey-issue-tpl');
+  if (!tpl) return null;
+  const a = tpl.cloneNode(true);
+  a.removeAttribute('id');
+  a.hidden = false;
+  return a;
 }
 
 // ======================= present mode =======================
@@ -1391,6 +1485,9 @@ function bind() {
     e.preventDefault();
     analyze();
   });
+  // a field stops being "invalid" as soon as the user edits it (typed text is never cleared)
+  form.addEventListener('input', (e) => e.target.removeAttribute?.('aria-invalid'));
+  form.addEventListener('change', (e) => e.target.removeAttribute?.('aria-invalid'));
   form.addEventListener('input', (e) => {
     if (['course', 'week'].includes(e.target.id)) updateCarry();
     if (e.target.id !== 'carry-merge' && e.target.name !== 'ink-kind') markRun('start');
@@ -1411,7 +1508,7 @@ function bind() {
       if (!filled) {
         S.pdfSlides = null;
         S.pdfFile = null;
-        status.textContent = '글자를 찾지 못했어요. 스캔한 PDF일 수 있어요 — “텍스트 붙여넣기”로 넣어 주세요.';
+        status.textContent = PDF_NO_TEXT_MESSAGE;
         return;
       }
       S.pdfSlides = slides;
@@ -1436,7 +1533,8 @@ function bind() {
     } catch (e) {
       S.pdfSlides = null;
       S.pdfFile = null;
-      status.textContent = `PDF를 읽지 못했어요: ${e?.message || e}. 인터넷 연결을 확인하거나 “텍스트 붙여넣기”를 써 주세요.`;
+      console.warn('slides pdf read failed', e);
+      status.textContent = await pdfReadMessage(e, file, 'slides');
     }
   };
   pdfInput.addEventListener('change', () => handlePdf(pdfInput.files[0]));
@@ -1464,6 +1562,11 @@ function bind() {
   $('#notes-file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    if (f.size > 512 * 1024) {
+      $('#notes-status').textContent = NOTES_TOO_BIG;
+      e.target.value = '';
+      return;
+    }
     try {
       $('#notes').value = await readFileText(f);
       $('#notes-status').textContent = `「${f.name}」 열었어요 (${(f.size / 1024).toFixed(1)}KB)`;

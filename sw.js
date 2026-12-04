@@ -1,6 +1,6 @@
 // Service worker: offline use after the first visit. All paths are relative to the worker's scope
 // so it works at /dku-ttak/ and at /. Bump VERSION when files change. Rollback: copy tools/sw-tombstone.js over sw.js.
-const VERSION = '3';
+const VERSION = '4';
 const CACHE = 'ttak-' + VERSION;
 const PRECACHE = [
   './',
@@ -28,11 +28,13 @@ const PRECACHE = [
   'js/lib/export.js',
   'js/lib/gemini.js',
   'js/lib/ink.js',
+  'js/lib/limits.js',
   'js/lib/localguide.js',
   'js/lib/metrics.js',
   'js/lib/netmeter.js',
   'js/lib/notes.js',
   'js/lib/parse.js',
+  'js/lib/pdferror.js',
   'js/lib/pipeline.js',
   'js/lib/prompt.js',
   'js/lib/quality.js',

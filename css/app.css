@@ -526,3 +526,12 @@ tr:last-child td { border-bottom: 0; }
   a { color: inherit; text-decoration: none; }
   .verify { border: 0; padding: 0; }
 }
+
+/* input error summary (greys only: border + label carry the meaning, not colour) */
+.err-summary { border: 2px solid #202020; border-radius: 6px; }
+.err-summary:focus { outline: 2px solid #202020; outline-offset: 2px; }
+.err-summary__tag { display: inline-block; border: 1px solid #202020; border-radius: 4px; padding: 0 6px; font-size: 0.8rem; font-weight: 700; margin-right: 8px; vertical-align: middle; }
+.err-summary__title { display: inline; margin: 0; font-size: 1rem; vertical-align: middle; }
+.err-summary__list { margin: 8px 0 0; padding-left: 20px; }
+.err-summary__list a { color: #202020; text-decoration: underline; }
+[aria-invalid="true"] { border-color: #202020; border-width: 2px; }

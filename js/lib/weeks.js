@@ -20,7 +20,12 @@ export function loadCourses(storage) {
 }
 
 function saveCourses(storage, data) {
-  storage.setItem(STORE_KEY, JSON.stringify(data));
+  try {
+    storage.setItem(STORE_KEY, JSON.stringify(data));
+    return true;
+  } catch {
+    return false; // storage full / disabled — never throw
+  }
 }
 
 /** "3장 비선형 방정식의 근" → "3장"; otherwise a shortened title. */
@@ -35,7 +40,7 @@ export function lectureLabel(slides) {
  * Save this week's 진도선. Uncovered slides keep their text so next week can merge them.
  * Slides carried over from an earlier week keep their original label (e.g. "9").
  */
-export function saveWeek(storage, { course, week, progress, slides, savedAt = new Date().toISOString() }) {
+export function saveWeek(storage, { course, week, progress, slides, savedAt = new Date().toISOString(), onFail }) {
   const key = courseKey(course);
   if (!key || !week) return null;
   const data = loadCourses(storage);
@@ -57,7 +62,10 @@ export function saveWeek(storage, { course, week, progress, slides, savedAt = ne
     savedAt,
   };
   data[key] = c;
-  saveCourses(storage, data);
+  if (!saveCourses(storage, data)) {
+    if (typeof onFail === 'function') onFail();
+    return null;
+  }
   return c.weeks[String(week)];
 }
 

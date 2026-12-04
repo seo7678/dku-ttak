@@ -80,7 +80,8 @@ test('markdown export: 교안 / 필기 / AI 보충 tags and note evidence with o
   assert.match(md, /- \[AI 보충\] 보충 설명/);
   assert.match(md, /“★중요”/);
   assert.match(md, /\*\*내 필기에만 있는 것 \(교안에 없음\)\*\*/);
-  assert.match(md, /<summary>필기 근거<\/summary>/);
+  assert.match(md, /^필기 근거:$/m);
+  assert.ok(!/<details>|<summary>/.test(md));
   assert.match(md, /- n8 \(내 필기\): 중간값 정리/);
   assert.match(md, /- pan-p3 \(교수님 판서\): /);
   assert.match(md, /## 7쪽\. 가위치법 _\(필기 조금\)_/);
@@ -111,7 +112,8 @@ test('survey result v3: notes-based questions, 진도선 accuracy, baseline + au
   assert.match(r.text, /첫 시도 60% → 다시 풀기 후 90% \(10문항\)/);
   assert.match(r.text, /전체 12쪽 중 제안 8쪽 → 최종 9쪽 \(직접 \+1쪽 조정\)/);
   assert.match(r.text, /교수님 판서본 PDF/);
-  assert.match(r.text, /JSON: \{"v":3/);
+  assert.ok(!/ttak-geogikkaji|JSON:/.test(r.text));
+  assert.equal(r.json.v, 3);
   assert.ok(!('email' in r.json) && !('name' in r.json));
   const bad = buildSurveyResult({ usefulness: 9, baselineMinutes: -3 });
   assert.equal(bad.ok, false);

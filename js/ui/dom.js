@@ -67,6 +67,18 @@ export function toast(msg, ms = 2200) {
   toastTimer = setTimeout(() => t.classList.remove('is-on'), ms);
 }
 
+let storageFullShown = false;
+/** Tell the user once per session that saving failed; the screen keeps working. */
+export function notifyStorageFull() {
+  if (storageFullShown) return;
+  storageFullShown = true;
+  try {
+    toast('브라우저 저장 공간이 가득 차서 저장하지 못했어요. 지금 화면은 계속 쓸 수 있어요.', 4200);
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -121,6 +133,7 @@ export const store = {
       localStorage.setItem(k, v);
       return true;
     } catch {
+      notifyStorageFull();
       return false;
     }
   },
