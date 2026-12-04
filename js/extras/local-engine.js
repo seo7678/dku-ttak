@@ -68,7 +68,7 @@ export function mount() {
       try {
         if (!input) return;
         const guide = buildLocalGuide(input);
-        document.dispatchEvent(new CustomEvent('ttak:use-guide', { detail: { text: JSON.stringify(guide), engine: 'local' } }));
+        document.dispatchEvent(new CustomEvent('ttak:use-guide', { detail: { text: JSON.stringify(guide), engine: 'AI 없이 정리 (교안·필기 정리본)' } }));
       } catch (err) { console.warn('local-engine run failed', err); }
     });
   } catch (err) {
