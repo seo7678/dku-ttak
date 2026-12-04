@@ -17,8 +17,8 @@ export function loadDeck(raw) {
     if (!d || d.v !== 1 || !d.cards || typeof d.cards !== 'object' || Array.isArray(d.cards)) return emptyDeck();
     const cards = {};
     for (const [id, c] of Object.entries(d.cards)) {
-      if (c && typeof c === 'object' && typeof c.q === 'string' && typeof c.due === 'string') {
-        cards[id] = { ...c, id, box: Math.min(5, Math.max(1, Number(c.box) || 1)), seen: Number(c.seen) || 0, log: Array.isArray(c.log) ? c.log : [] };
+      if (c && typeof c === 'object' && typeof c.q === 'string' && c.q && typeof c.due === 'string') {
+        cards[id] = { ...c, id, week: Number(c.week) || 1, course: String(c.course || ''), slide: Number.isFinite(+c.slide) && c.slide !== null && c.slide !== '' ? +c.slide : null, box: Math.min(5, Math.max(1, Number(c.box) || 1)), seen: Number(c.seen) || 0, log: Array.isArray(c.log) ? c.log : [] };
       }
     }
     return { v: 1, cards };
@@ -40,6 +40,12 @@ export function addQuiz(deck, { course, week, quiz, demo = false, today }) {
   const cards = { ...deck.cards };
   const t = today || localYmd();
   let added = 0;
+  const keep = new Set();
+  for (const it of quiz || []) {
+    const q = it.question ?? it.q;
+    if (q) keep.add(cardId(course, week, q));
+  }
+  if (keep.size) for (const [id, c] of Object.entries(cards)) if (String(c.course || '') === String(course || '') && c.week === (Number(week) || 1) && c.seen === 0 && !keep.has(id)) delete cards[id];
   for (const it of quiz || []) {
     const q = it.question ?? it.q;
     if (!q) continue;

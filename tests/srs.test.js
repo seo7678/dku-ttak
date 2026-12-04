@@ -74,3 +74,29 @@ test('srs: addDays crosses month and year ends', () => {
   assert.equal(addDays('2028-02-28', 1), '2028-02-29');
   assert.equal(addDays('2026-03-01', -1), '2026-02-28');
 });
+
+test('srs: loadDeck normalises week/course/slide and drops cards without q', () => {
+  const raw = { v: 1, cards: {
+    a: { q: 'Q', due: '2026-01-01', week: 'x', course: null, slide: 'zz' },
+    b: { q: 'Q2', due: '2026-01-01', week: '3', course: 5, slide: '7' },
+    c: { q: '', due: '2026-01-01' },
+    d: { q: 'Q4', due: '2026-01-01', slide: null },
+  } };
+  const c = loadDeck(raw).cards;
+  assert.deepEqual([c.a.week, c.a.course, c.a.slide], [1, '', null]);
+  assert.deepEqual([c.b.week, c.b.course, c.b.slide], [3, '5', 7]);
+  assert.equal(c.c, undefined);
+  assert.equal(c.d.slide, null);
+});
+
+test('srs: regenerating same course+week drops unseen cards not in the new quiz, keeps seen and other weeks', () => {
+  const mkq = (q) => ({ question: q, answer: 'a', slide: 1 });
+  let d = addQuiz(emptyDeck(), { course: 'C', week: 1, quiz: [mkq('A'), mkq('B'), mkq('C')], today: T });
+  d = addQuiz(d, { course: 'C', week: 2, quiz: [mkq('W2')], today: T });
+  const idB = Object.keys(d.cards).find((i) => d.cards[i].q === 'B');
+  d = { v: 1, cards: { ...d.cards, [idB]: grade(d.cards[idB], 'o', T) } };
+  d = addQuiz(d, { course: 'C', week: 1, quiz: [mkq('A'), mkq('D')], today: T });
+  const qs = Object.values(d.cards).filter((c) => c.week === 1).map((c) => c.q).sort();
+  assert.deepEqual(qs, ['A', 'B', 'D']);
+  assert.equal(Object.values(d.cards).filter((c) => c.week === 2).length, 1);
+});

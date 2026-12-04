@@ -22,6 +22,11 @@ Emitted from `onQuizDone()` after `S.doc.quizResult` is set.
 - `quiz`: the quiz state (`S.quiz`, see js/lib/quiz.js).
 - `results`: `{firstPct, afterPct, total, rounds, quizMs}`, the same object as `doc.quizResult`.
 
+## `ttak:wipe`
+Emitted after 「내 기록 모두 지우기」. `detail: {}`. Extras delete their own stored data (autosave snapshot, review deck).
+
+`xEmit` also keeps the last detail per event in `window.__ttakLast[name]`; extras replay it once at the end of `mount()` (they ignore a detail they already handled).
+
 ## `ttak:engine-error`
 Emitted in the catch of `runGeminiEngine`.
 - `engine`: always `'gemini'`.

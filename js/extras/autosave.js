@@ -1,8 +1,23 @@
-import { saveSnapshot, loadResumable, describe, KEY } from '../lib/session.js';
+import { saveSnapshot, loadResumable, KEY } from '../lib/session.js';
 import { idbAdapter } from './idb.js';
 
 const AUTOSAVE_DEFAULT = true;
 const $ = (id) => document.getElementById(id);
+
+function describeSnap(snap) {
+  const c = (snap && snap.counts) || {};
+  const d = new Date(snap && snap.savedAt);
+  const date = isNaN(d) ? '' : ` (${d.getMonth() + 1}월 ${d.getDate()}일)`;
+  const course = String((snap && snap.course) || '').trim() || '이름 없는 수업';
+  const week = Number(snap && snap.week);
+  const name = week > 0 ? `${course} ${week}주차` : course;
+  const lines = Number(c.noteLines) || 0;
+  let note;
+  if (lines > 0) note = `필기 ${lines}줄`;
+  else if (snap && snap.ink) note = snap.inkKind === 'pan' ? '교수님 판서본 PDF' : '필기한 교안 PDF';
+  else note = '필기 없음';
+  return `하던 작업이 남아 있어요 — ${name} · ${c.pages ? `교안 ${c.pages}쪽 · ` : ''}${note}${date}`;
+}
 
 export function mount() {
   try {
@@ -53,8 +68,11 @@ export function mount() {
       }).observe($('progress-range'), { attributes: true, attributeFilter: ['max'] });
     } catch { /* ignore */ }
 
-    document.addEventListener('ttak:ready', (e) => {
+    let handledReady = null;
+    const onReady = (e) => {
       try {
+        if (e.detail && e.detail === handledReady) return;
+        handledReady = e.detail;
         const d = e.detail || {};
         if (typeof d.total === 'number') total = d.total;
         if (pendingProgress != null) { applyProgress(); return; }
@@ -62,6 +80,14 @@ export function mount() {
         if (typeof d.progress === 'number') progress = d.progress;
         later();
       } catch { /* ignore */ }
+    };
+    document.addEventListener('ttak:ready', onReady);
+    document.addEventListener('ttak:wipe', async () => {
+      try {
+        clearTimeout(timer); pendingProgress = null;
+        await idbAdapter.del(KEY);
+      } catch { /* ignore */ }
+      box.hidden = true; box.replaceChildren();
     });
 
     function setFile(id, f) {
@@ -96,7 +122,7 @@ export function mount() {
     loadResumable(idbAdapter, Date.now()).then((snap) => {
       if (!snap) return;
       const panel = el('div', 'x-panel');
-      panel.append(el('p', 'x-panel__title', describe(snap)));
+      panel.append(el('p', 'x-panel__title', describeSnap(snap)));
       panel.append(el('p', 'x-hint', '교안과 필기는 이 브라우저 안에만 저장되고 7일 뒤 지워져요. 서버로 가지 않아요. 같이 쓰는 컴퓨터라면 「지우기」를 누르세요.'));
       const acts = el('div', 'x-actions');
       const go = btn('이어서 하기', 'btn btn--primary btn--small');
@@ -116,5 +142,7 @@ export function mount() {
       box.replaceChildren(panel);
       box.hidden = false;
     }).catch(() => {});
+    const lr = window.__ttakLast && window.__ttakLast.ready;
+    if (lr) onReady({ detail: lr });
   } catch (e) { console.warn('autosave failed', e); }
 }

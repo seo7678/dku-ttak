@@ -8,3 +8,6 @@
 .x-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .x-bar { height: 8px; border: 1px solid #bdbdbd; border-radius: 4px; background: #f4f4f4; overflow: hidden; }
 .x-dialog { border: 1px solid #202020; border-radius: 6px; background: #fff; color: #202020; padding: 16px; max-width: 520px; }
+
+.x-exam-lab { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #555555; }
+.x-exam-range { display: block; color: #202020; }

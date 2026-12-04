@@ -16,7 +16,7 @@ import * as Q from './lib/quiz.js';
 import { emptyRun, mark, runSummary, formatDuration, loadRun, saveRun } from './lib/metrics.js';
 import * as DEMO from './data/demo-lecture.js';
 
-function xEmit(n, d){ try{ document.dispatchEvent(new CustomEvent('ttak:'+n,{detail:d})) }catch{} }
+function xEmit(n, d){ try{ (window.__ttakLast ||= {})[n] = d; document.dispatchEvent(new CustomEvent('ttak:'+n,{detail:d})) }catch{} }
 
 const KEYS = { guide: 'ttak.v2.lastGuide', quiz: 'ttak.v2.lastQuiz', gemKey: 'ttak.v1.geminiKey', gemModel: 'ttak.v1.geminiModel' };
 const storage = store.raw() || memoryStorage();
@@ -776,6 +776,7 @@ async function runDemoEngine() {
 document.addEventListener('ttak:use-guide', (e) => {
   try {
     const d = e.detail || {};
+    if (!S.analysis) { toast('먼저 ‘예시 수업으로 30초 체험’을 눌러 주세요.'); return; }
     finalizeGuide(parseReply(d.text), d.engine || '내 AI 채팅 (붙여넣기)');
   } catch (err) {
     showBoxError('#reply-error', err instanceof ReplyError ? err : new ReplyError(err.message || '알 수 없는 오류', ''));
@@ -1521,6 +1522,7 @@ function bind() {
     S.quiz = null;
     S.run = emptyRun();
     refreshCourseList();
+    xEmit('wipe', {});
     toast('이 브라우저에 남은 기록을 모두 지웠어요');
   });
   // Browser-menu printing: show evidence too (closed <details> never print).

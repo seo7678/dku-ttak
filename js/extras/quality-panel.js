@@ -18,21 +18,38 @@ export function mount() {
     let ready = null;
     const use = (text, engine) => document.dispatchEvent(new CustomEvent('ttak:use-guide', { detail: { text, engine } }));
 
-    document.addEventListener('ttak:ready', (e) => {
+    const parent = host.parentNode, anchor = document.getElementById('guide-root');
+    host.classList.add('no-print');
+    let handledGuide = null;
+    const onReady = (e) => {
       try { ready = e.detail; } catch (err) { console.warn('quality ready failed', err); }
-    });
-
-    document.addEventListener('ttak:guide', (e) => {
+    };
+    const onGuide = (e) => {
       try {
+        if (e.detail && e.detail === handledGuide) return;
+        handledGuide = e.detail;
         render(host, e.detail, ready, use);
+        place(host, parent, anchor);
       } catch (err) {
         console.warn('quality panel failed', err);
         host.hidden = true;
       }
-    });
+    };
+    document.addEventListener('ttak:ready', onReady);
+    document.addEventListener('ttak:guide', onGuide);
+    const L = window.__ttakLast || {};
+    if (L.ready) onReady({ detail: L.ready });
+    if (L.guide) onGuide({ detail: L.guide });
   } catch (err) {
     console.warn('quality mount failed', err);
   }
+}
+
+// Put the scorecard right under the guide header (title + 만든 방법 line); keep it where it is if the header is missing.
+function place(host, parent, anchor) {
+  const head = document.querySelector('#guide-root .guide-head');
+  if (head) { head.after(host); return; }
+  if (!host.isConnected && parent && anchor && anchor.parentNode === parent) parent.insertBefore(host, anchor);
 }
 
 function render(host, d, ready, use) {
@@ -58,13 +75,16 @@ function render(host, d, ready, use) {
   const pct = Math.round(r.supportRate * 100);
   const { pages, sentences: s, emphasis, quiz } = r;
 
-  box.append(row(pages.covered, `진도선 안 ${pages.taught}쪽 중 ${pages.covered}쪽을 정리했어요`));
-  if (pages.missing.length) box.append(line(`빠진 쪽: ${pages.missing.join(', ')}`));
-  box.append(line(`진도선 밖 내용 ${pages.droppedBeyond}건을 뺐어요`));
-  box.append(row(`${pct}%`, `문장 ${s.total}개 중 ${s.slide + s.note}개는 교안·필기에서 근거를 찾았어요 (${pct}%)`));
-  box.append(line(`AI 보충 ${s.ai}문장 — 교재로 확인하세요`));
+  if (pages.taught > 0) {
+    box.append(row(`${pages.covered}/${pages.taught}쪽`, pages.missing.length ? `진도선 안 쪽 중 일부가 빠졌어요 · 빠진 쪽: ${pages.missing.join(', ')}` : '진도선 안 쪽을 모두 정리했어요'));
+  } else {
+    box.append(line('진도선 안에 정리할 쪽이 없어요'));
+  }
+  box.append(line(pages.droppedBeyond ? `진도선 밖 내용 ${pages.droppedBeyond}건을 뺐어요` : '진도선 밖 내용은 없었어요'));
+  box.append(row(`${pct}%`, `문장 ${s.total}개 중 ${s.slide + s.note}개가 교안·필기에 근거가 있어요`));
+  if (s.ai) box.append(line(`AI 보충 ${s.ai}문장 — 교재로 확인하세요`));
   if (s.downgraded) box.append(line(`근거가 맞지 않아 AI 보충으로 내린 문장 ${s.downgraded}개`));
-  box.append(line(`강조 필기 ${emphasis.total}개 중 ${emphasis.reflected}개가 노트에 들어갔어요`));
+  box.append(line(emphasis.total ? `강조 필기 ${emphasis.total}개 중 ${emphasis.reflected}개가 노트에 들어갔어요` : '강조 표시한 필기는 없었어요'));
   box.append(line(`퀴즈 ${quiz.total}문제 중 ${quiz.inside}문제가 진도선 안에서 나왔어요`));
 
   const flag = el('div', 'x-flag', r.verdict === 'pass' ? '확인 끝 — 그대로 복습해도 돼요' : `확인이 필요한 곳이 ${r.reasons.length}군데 있어요`);

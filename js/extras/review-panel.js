@@ -1,7 +1,6 @@
 // 쌓아 두고 다시 보기 + 시험 범위 모으기. Deck lives in localStorage['ttak.v3.deck'].
 import { DECK_KEY, loadDeck, addQuiz, grade, dueCards, examSet, examCards, stats, localYmd, cardId } from '../lib/srs.js';
 
-const DEMO_COURSE = '예시 과목';
 let deck = { v: 1, cards: {} };
 let last = { course: '', week: 1, demo: false };
 let exam = { course: '', from: null, to: null };
@@ -22,10 +21,13 @@ const today = () => localYmd();
 function save() { try { localStorage.setItem(DECK_KEY, JSON.stringify(deck)); } catch {} }
 function load() { try { deck = loadDeck(localStorage.getItem(DECK_KEY)); } catch { deck = loadDeck(null); } }
 
+let handledGuide = null, handledQuiz = null;
 function ingestGuide(d) {
+  if (d === handledGuide) return;
+  handledGuide = d;
   const g = d.guide || {};
   const demo = d.engine === 'demo' || g.demo === true;
-  const course = demo ? DEMO_COURSE : (d.course ?? g.course);
+  const course = String((d.course ?? g.course) || '') || '예시 과목';
   const week = Number(d.week ?? g.week) || 1;
   last = { course, week, demo };
   const quiz = (d.verify && d.verify.questions) || g.questions || [];
@@ -35,6 +37,8 @@ function ingestGuide(d) {
 }
 
 function onQuizDone(d) {
+  if (d === handledQuiz) return;
+  handledQuiz = d;
   const qz = d.quiz;
   if (!qz || !last.course) return;
   const t = today();
@@ -56,9 +60,17 @@ function panel() {
   const s = stats(deck, t);
   const hasDemo = Object.values(deck.cards).some((c) => c.demo);
   const kids = [el('h2', { class: 'x-panel__title' }, '쌓아 두고 다시 보기')];
-  if (hasDemo) kids.push(el('p', { class: 'x-hint' }, '예시 과목 문제예요. 내 수업을 넣으면 사라져요.'));
-  kids.push(el('div', { class: 'x-kv' }, el('span', {}, '오늘 다시 볼 문제 '), el('span', { class: 'x-kv__num' }, s.due), el('span', {}, `개 · 전체 ${s.total}개`)));
-  kids.push(el('div', { class: 'x-actions' }, el('button', { type: 'button', class: 'btn btn--primary', disabled: s.due ? null : true, onclick: () => session(dueCards(deck, t)) }, '오늘 것 풀기')));
+  if (hasDemo) kids.push(el('p', { class: 'x-hint' }, '예시 수업 문제예요. 내 수업을 넣으면 사라져요.'));
+  if (s.due) {
+    kids.push(el('div', { class: 'x-kv' }, el('span', {}, '오늘 다시 볼 문제'), el('span', { class: 'x-kv__num' }, `${s.due}개`), el('span', {}, `· 전체 ${s.total}개`)));
+    kids.push(el('div', { class: 'x-actions' }, el('button', { type: 'button', class: 'btn btn--primary', onclick: () => session(dueCards(deck, t)) }, '오늘 것 풀기')));
+  } else {
+    const future = Object.values(deck.cards).map((c) => c.due).filter((d) => d > t).sort();
+    const nd = future[0];
+    const n = future.filter((d) => d === nd).length;
+    const [, mm, dd] = (nd || '').split('-').map(Number);
+    kids.push(el('p', {}, nd ? `오늘 다시 볼 문제는 없어요 · 다음 복습 ${mm}월 ${dd}일 ${n}개` : '오늘 다시 볼 문제는 없어요'));
+  }
   kids.push(el('p', { class: 'x-hint' }, '틀린 문제는 내일, 맞힌 문제는 3일 → 1주 → 2주 → 한 달 뒤에 다시 나와요.'));
   kids.push(examBox(s));
   return el('section', { class: 'x-panel', 'aria-label': '쌓아 두고 다시 보기' }, kids);
@@ -86,8 +98,10 @@ function examBox(s) {
   box.append(
     el('h3', { class: 'x-panel__title' }, '시험 범위 모으기'),
     el('div', { class: 'field' }, el('label', { for: 'x-exam-course' }, '과목'), cSel),
-    el('div', { class: 'field' }, el('label', { for: 'x-exam-from' }, `${exam.from}주차 ~ ${exam.to}주차`), el('div', { class: 'x-actions' }, fSel, tSel)),
-    el('p', { class: 'x-hint' }, `배운 범위 안 문제 ${all.length}개 (✕였던 것 ${nx}개 먼저)`),
+    weeks.length < 2
+      ? el('p', {}, `${weeks[0]}주차`)
+      : el('div', { class: 'field' }, el('span', { class: 'x-exam-range' }, `${exam.from}주차 ~ ${exam.to}주차`), el('div', { class: 'x-actions' }, el('label', { for: 'x-exam-from', class: 'x-exam-lab' }, '시작 주차', fSel), el('label', { for: 'x-exam-to', class: 'x-exam-lab' }, '끝 주차', tSel))),
+    el('p', { class: 'x-hint' }, `배운 범위 안 문제 ${all.length}개${nx ? ` (✕였던 것 ${nx}개 먼저)` : ''}`),
     el('div', { class: 'x-actions' }, el('button', { type: 'button', class: 'btn', disabled: all.length ? null : true, onclick: () => session(examSet(deck, range)) }, '틀린 것부터 풀기')),
   );
   return box;
@@ -135,7 +149,7 @@ function session(list) {
         } }, label)));
       const rev = el('button', { type: 'button', class: 'btn btn--primary', onclick: () => { ans.hidden = false; gradeBtns.hidden = false; rev.hidden = true; ta.readOnly = true; } }, '정답 보기');
       dlg.append(
-        c.demo ? el('p', { class: 'x-hint' }, '예시 과목 문제예요. 내 수업을 넣으면 사라져요.') : null,
+        c.demo ? el('p', { class: 'x-hint' }, '예시 수업 문제예요. 내 수업을 넣으면 사라져요.') : null,
         el('p', { class: 'x-hint' }, `${c.week}주차 · ${c.slide ?? '-'}쪽 (${i + 1}/${list.length})`),
         el('p', {}, c.q), ta, el('div', { class: 'x-actions' }, rev), ans, gradeBtns,
         el('div', { class: 'x-actions' }, el('button', { type: 'button', class: 'btn btn--ghost', onclick: close }, '그만하기')));
@@ -153,5 +167,18 @@ export function mount() {
     render();
     document.addEventListener('ttak:guide', (e) => { try { ingestGuide(e.detail || {}); } catch (err) { console.warn('review guide failed', err); } });
     document.addEventListener('ttak:quiz-done', (e) => { try { onQuizDone(e.detail || {}); } catch (err) { console.warn('review quiz failed', err); } });
+    document.addEventListener('ttak:wipe', () => {
+      try {
+        deck = loadDeck(null); last = { course: '', week: 1, demo: false }; exam = { course: '', from: null, to: null };
+        handledGuide = null; handledQuiz = null;
+        if (window.__ttakLast) { delete window.__ttakLast.guide; delete window.__ttakLast['quiz-done']; }
+        try { localStorage.removeItem(DECK_KEY); } catch {}
+        if (dlg) { try { dlg.close(); } catch {} dlg.remove(); dlg = null; }
+        render();
+      } catch (err) { console.warn('review wipe failed', err); }
+    });
+    const L = window.__ttakLast || {};
+    if (L.guide) ingestGuide(L.guide);
+    if (L['quiz-done']) onQuizDone(L['quiz-done']);
   } catch (e) { console.warn('review panel failed', e); }
 }
