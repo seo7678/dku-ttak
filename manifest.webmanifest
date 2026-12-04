@@ -1,0 +1,11 @@
+{
+  "name": "딱 거기까지",
+  "short_name": "딱 거기까지",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "lang": "ko",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

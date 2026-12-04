@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; frame-src 'none'; object-src 'none'; base-uri 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'" />
   <meta name="referrer" content="no-referrer" />
   <title>딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트</title>
   <meta name="description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만듭니다. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시합니다." />
   <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css" integrity="sha384-y9k2lBaj/ETgBd4674Kql3098euvZU5fWlBcBBrlROBI6c2KDmjWhd508Rfsx9R/" crossorigin="anonymous" />
+  <link rel="stylesheet" href="vendor/pretendard/pretendard.css" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/extras.css" />
   <script type="module" src="js/app.js"></script>
@@ -437,7 +438,7 @@
       <p>앱에 들어 있는 “공학수치해석 3장” 교안·필기·복습 노트는 이 앱을 위해 새로 쓴 <b>창작 예시</b>예요. 실제 교수님의 강의 자료나 실제 학생의 필기가 아니에요.</p>
 
       <h2>사용한 공개 도구</h2>
-      <p class="small">Pretendard (SIL OFL 1.1) · pdf.js 4.10.38 (Apache-2.0) · qrcode-generator 1.4.4 (MIT). 모두 버전을 고정해 jsDelivr에서 불러옵니다.</p>
+      <p class="small">Pretendard (SIL OFL 1.1) · pdf.js 4.10.38 (Apache-2.0) · qrcode-generator 1.4.4 (MIT). 모두 버전을 고정해 이 사이트 안에 함께 담았어요. 인터넷이 끊겨도 돼요.</p>
 
       <details class="howto">
         <summary>자가 점검</summary>

@@ -35,7 +35,7 @@ test('site-integrity: every local src/href in index.html and every static import
 });
 
 test('site-integrity: external origins are exactly the allow-list', () => {
-  const ALLOW = ['cdn.jsdelivr.net', 'generativelanguage.googleapis.com'];
+  const ALLOW = ['generativelanguage.googleapis.com'];
   const found = new Set();
   const scan = (text) => {
     for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) found.add(m[1].toLowerCase());
@@ -51,4 +51,10 @@ test('site-integrity: external origins are exactly the allow-list', () => {
   }
   for (const h of SPEC_OK) found.delete(h);
   assert.deepEqual([...found].sort(), ALLOW);
+});
+
+test('site-integrity: no jsdelivr reference remains in index.html, css or js', () => {
+  const files = [join(ROOT, 'index.html'), join(ROOT, 'css', 'app.css'), join(ROOT, 'css', 'extras.css'), ...walk(join(ROOT, 'js'))];
+  const hits = files.filter((f) => /jsdelivr/i.test(readFileSync(f, 'utf8'))).map((f) => f.slice(ROOT.length + 1));
+  assert.deepEqual(hits, []);
 });

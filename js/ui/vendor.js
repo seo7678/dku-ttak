@@ -1,22 +1,15 @@
-// Pinned third-party code, loaded on demand from jsDelivr: pdf.js (PDF text + page images for ink detection)
+// Pinned third-party code, bundled under vendor/ (works offline): pdf.js (PDF text + page images for ink detection)
 // and qrcode-generator (발표 모드 QR).
 
 export const PDFJS_VERSION = '4.10.38';
-const PDF_BASE = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
-const QR_URL = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+const PDF_BASE = new URL('../../vendor/pdfjs/', import.meta.url).href;
+const QR_URL = new URL('../../vendor/qrcode/qrcode.js', import.meta.url).href;
 const QR_SRI = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
 
 let pdfPromise;
 export function loadPdfjs() {
   pdfPromise ||= import(PDF_BASE + 'build/pdf.min.mjs').then((lib) => {
-    const workerUrl = PDF_BASE + 'build/pdf.worker.min.mjs';
-    try {
-      // Cross-origin module workers are not allowed directly; a same-origin blob that imports the CDN module is.
-      const blob = new Blob([`import ${JSON.stringify(workerUrl)};`], { type: 'text/javascript' });
-      lib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(blob), { type: 'module' });
-    } catch {
-      lib.GlobalWorkerOptions.workerSrc = workerUrl;
-    }
+    lib.GlobalWorkerOptions.workerSrc = PDF_BASE + 'build/pdf.worker.min.mjs';
     return lib;
   });
   pdfPromise.catch(() => {
