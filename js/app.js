@@ -16,6 +16,8 @@ import * as Q from './lib/quiz.js';
 import { emptyRun, mark, runSummary, formatDuration, loadRun, saveRun } from './lib/metrics.js';
 import * as DEMO from './data/demo-lecture.js';
 
+function xEmit(n, d){ try{ document.dispatchEvent(new CustomEvent('ttak:'+n,{detail:d})) }catch{} }
+
 const KEYS = { guide: 'ttak.v2.lastGuide', quiz: 'ttak.v2.lastQuiz', gemKey: 'ttak.v1.geminiKey', gemModel: 'ttak.v1.geminiModel' };
 const storage = store.raw() || memoryStorage();
 const VIEWS = ['home', 'make', 'guide', 'quiz', 'survey', 'about'];
@@ -705,7 +707,7 @@ function refreshGenerate() {
   $('#gen-range').textContent = `${slideLabel(first)}–${last ? slideLabel(last) : S.progress}쪽만 사용`;
   const pages = inkPagesWithin(S.progress);
   const kind = INK_KIND[S.inkKind];
-  S.prompt = buildPrompt({
+  const promptInput = {
     course: S.input.course,
     week: S.input.week,
     slides: a.slides,
@@ -713,7 +715,8 @@ function refreshGenerate() {
     coverage: a.coverage,
     progress: S.progress,
     ink: pages.length ? { pages, kind: S.inkKind, attached: S.engine === 'gemini' } : null,
-  });
+  };
+  S.prompt = buildPrompt(promptInput);
   $('#prompt-box').value = S.prompt.text;
   $('#prompt-meta').textContent = `약 ${S.prompt.text.length.toLocaleString()}자 · 교안 ${S.prompt.coveredCount}쪽 + 그 쪽들의 필기만 들어 있어요${S.prompt.truncated ? ' · 너무 길어 일부 필기를 뺐어요' : ''}`;
   const hint = $('#paste-ink-hint');
@@ -730,6 +733,7 @@ function refreshGenerate() {
       ? '예시 수업이라 미리 만들어 둔 복습 노트를 바로 보여 드려요. (내 수업은 옆의 두 방법으로 만들어요.)'
       : `미리 만든 예시 복습 노트는 진도선 ${S.autoProgress}쪽 기준이에요. 지금 진도선(${S.progress}쪽)에 맞춰 밖의 쪽은 빼고 보여 드려요.`
     : '예시 결과는 “예시 수업 채우기”로 넣은 예시에서만 쓸 수 있어요.';
+  xEmit('ready', { promptInput, progress: S.progress, total: a.slides.length, course: S.input.course, week: S.input.week });
 }
 
 function selectEngine(e) {
@@ -768,6 +772,15 @@ async function runDemoEngine() {
     toast(e.message || '예시 복습 노트를 불러오지 못했어요');
   }
 }
+
+document.addEventListener('ttak:use-guide', (e) => {
+  try {
+    const d = e.detail || {};
+    finalizeGuide(parseReply(d.text), d.engine || '내 AI 채팅 (붙여넣기)');
+  } catch (err) {
+    showBoxError('#reply-error', err instanceof ReplyError ? err : new ReplyError(err.message || '알 수 없는 오류', ''));
+  }
+});
 
 function runPasteEngine() {
   showBoxError('#reply-error', null);
@@ -816,6 +829,7 @@ async function runGeminiEngine() {
     finalizeGuide(guide, `Gemini API (${used})`);
   } catch (e) {
     status.textContent = '';
+    xEmit('engine-error', { engine: 'gemini', message: (e && e.message) || String(e) });
     showBoxError('#gemini-error', e);
   } finally {
     clearTimeout(timer);
@@ -1021,6 +1035,7 @@ function renderGuide() {
     h('div.actions.no-print', h('button.btn.btn--primary', { type: 'button', onClick: () => startNextWeek() }, `${doc.week + 1}주차 이어서 만들기 →`), h('a.btn.btn--ghost', { href: '#/survey' }, '사용 후기 남기기')),
   );
   root.append(next);
+  xEmit('guide', { guide: doc, verify: { slides: doc.slides, questions: doc.questions, nextPreview: doc.nextPreview, warnings: doc.warnings, stats: doc.stats }, progress: doc.progress, total: doc.total, course: doc.course, week: doc.week, engine: doc.engine });
 }
 
 function printGuide() {
@@ -1165,6 +1180,7 @@ function onQuizDone() {
   const sum = Q.summary(S.quiz);
   S.doc.quizResult = { firstPct: sum.first.percent, afterPct: sum.after.percent, total: sum.total, rounds: sum.rounds, quizMs: runSummary(S.run).quizMs };
   writeJSON(KEYS.guide, S.doc);
+  xEmit('quiz-done', { quiz: S.quiz, results: S.doc.quizResult });
 }
 
 function renderRoundEnd(wrap) {

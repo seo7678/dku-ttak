@@ -11,7 +11,9 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css" integrity="sha384-y9k2lBaj/ETgBd4674Kql3098euvZU5fWlBcBBrlROBI6c2KDmjWhd508Rfsx9R/" crossorigin="anonymous" />
   <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/extras.css" />
   <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/extras/boot.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -37,6 +39,7 @@
   </header>
 
   <main id="main" tabindex="-1">
+    <div id="x-banner" hidden></div>
     <!-- ============ HOME ============ -->
     <section class="view view--home" data-view="home" aria-labelledby="home-title">
       <div class="hero">
@@ -88,6 +91,7 @@
           <li><b>진도 확인.</b>앱이 쪽마다 필기가 있는지 보고, 필기가 있는 마지막 쪽을 진도선으로 제안해요. 이 단계는 AI를 쓰지 않고 정해진 규칙으로 계산해요. 틀리면 선을 끌어서 옮기면 돼요.</li>
           <li><b>복습 노트 · 퀴즈.</b>진도선 안쪽 교안과 필기만 담은 요청문(프롬프트)을 복사해 지금 쓰는 AI 채팅(ChatGPT·Gemini·Claude, ChatGPT Plus·Google AI Pro 같은 유료 구독 포함)에 붙여넣고, AI의 답을 다시 앱에 붙여넣으면 복습 노트가 돼요. 추가 비용은 없어요. Gemini API 키(Google AI Studio에서 따로 받는 키, 구독과는 별개)가 있으면 버튼 한 번으로 만들 수도 있어요. 다 읽은 뒤에는 <strong>떠올리기 퀴즈</strong>로 복습해요. 정답을 보기 전에 내 답부터 쓰는 퀴즈예요.</li>
         </ol>
+        <div id="x-review-home" hidden></div>
       </div>
 
       <div class="band">
@@ -98,6 +102,7 @@
 
     <!-- ============ MAKE ============ -->
     <section class="view view--make" data-view="make" aria-labelledby="make-title" hidden>
+      <div id="x-resume" hidden></div>
       <div class="view__head">
         <h1 id="make-title" class="view__title">복습 노트 만들기</h1>
         <ol class="stepper" aria-label="진행 단계">
@@ -331,6 +336,7 @@
           </div>
           <div class="error" id="gemini-error" role="alert" hidden></div>
         </div>
+        <div id="x-local" hidden></div>
       </section>
     </section>
 
@@ -341,11 +347,13 @@
         <p>예시 수업으로 먼저 결과를 보거나, 내 수업으로 만들어 보세요.</p>
         <div class="actions"><button class="btn btn--primary" type="button" data-action="demo-guide">예시 복습 노트 보기</button><a class="btn btn--ghost" href="#/make">만들기</a></div>
       </div>
+      <div id="x-quality" hidden></div>
       <div id="guide-root"></div>
     </section>
 
     <!-- ============ QUIZ ============ -->
     <section class="view view--quiz" data-view="quiz" aria-labelledby="quiz-title" hidden>
+      <div id="x-review-quiz" hidden></div>
       <div id="quiz-root"></div>
     </section>
 
@@ -430,12 +438,18 @@
 
       <h2>사용한 공개 도구</h2>
       <p class="small">Pretendard (SIL OFL 1.1) · pdf.js 4.10.38 (Apache-2.0) · qrcode-generator 1.4.4 (MIT). 모두 버전을 고정해 jsDelivr에서 불러옵니다.</p>
+
+      <details class="howto">
+        <summary>자가 점검</summary>
+        <div id="x-diag" hidden></div>
+      </details>
     </section>
   </main>
 
   <footer class="footer">
     <p>딱 거기까지 · 2026 단국대학교 CTL Membership 역량 공모전 출품작 (CTL = 단국대 교수학습개발센터) · 서버 없음, 추적 없음</p>
     <p class="small">예시 데이터는 창작물입니다. 교안은 개인 학습용으로만 쓰고 공유하지 마세요.</p>
+    <div id="x-net" hidden></div>
   </footer>
 
   <dialog class="present" id="present" aria-labelledby="present-title">
