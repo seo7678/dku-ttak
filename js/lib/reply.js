@@ -100,9 +100,9 @@ export function extractJson(reply, { engine = 'paste' } = {}) {
     if (guideLike) return guideLike.value;
     if (parsed.length) return parsed[0].value;
   }
-  if (viaGemini) {
+  if (viaGemini || engine !== 'paste') {
     throw new ReplyError(
-      'Gemini가 JSON 형식으로 답하지 않았어요.',
+      viaGemini ? 'Gemini가 JSON 형식으로 답하지 않았어요.' : '선택한 AI가 복습 노트 형식으로 답하지 않았어요.',
       '다시 한 번 눌러 보세요. 계속 안 되면 “내 AI 채팅에 붙여넣기”를 써 주세요.',
     );
   }

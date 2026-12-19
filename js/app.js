@@ -1,6 +1,7 @@
 // 딱 거기까지 — UI controller. Logic lives in ./lib (pure, tested); this file only wires DOM.
 import { $, $$, h, svg, clear, toast, notifyStorageFull, copyText, download, readFileText, store } from './ui/dom.js';
-import { extractPdfPages, renderGrayPages, renderJpegPages, qrSvg } from './ui/vendor.js';
+import { extractPdfPages, renderGrayPages, qrSvg } from './ui/vendor.js';
+import { notePictures, preparePictures, rememberPDFs } from './extras/visuals.js';
 import { parseSlides, slidesFromPages } from './lib/parse.js';
 import { analyzeLecture } from './lib/pipeline.js';
 import { STATUS, STATUS_LABEL } from './lib/coverage.js';
@@ -9,19 +10,20 @@ import { buildPrompt, buildTranscribePrompt, INK_KIND } from './lib/prompt.js';
 import { parseReply, normalizeGuide, ReplyError, refType } from './lib/reply.js';
 import { rangeStatement, clampProgress } from './lib/rangetext.js';
 import { verifyGuide, noteOrigin, NOTE_ORIGIN } from './lib/verify.js';
-import { generateWithFallback, currentModel, DEFAULT_MODEL } from './lib/gemini.js';
+import { mountAI, aiConfig, requireKey, askAI, openAISettings, local as localPreview } from './extras/ai.js';
 import { inkRatio, pageInk, suggestProgress } from './lib/ink.js';
 import { saveWeek, getCarryOver, mergeCarryOver, loadCourses, memoryStorage, courseKey } from './lib/weeks.js';
 import { guideToMarkdown, SURVEY_ITEMS, BASELINE_ITEMS, PROGRESS_OFF_OPTIONS, buildSurveyResult } from './lib/export.js';
-import { pdfErrorMessage, PDF_NO_TEXT_MESSAGE, readPdfHead } from './lib/pdferror.js';
+import { pdfErrorMessage, readPdfHead } from './lib/pdferror.js';
 import { notesTooLarge, NOTES_TOO_BIG, capList } from './lib/limits.js';
 import * as Q from './lib/quiz.js';
 import { emptyRun, mark, runSummary, formatDuration, loadRun, saveRun } from './lib/metrics.js';
 import * as DEMO from './data/demo-lecture.js';
+import { mountStudy, saveLesson, quizOf, saveAttempt, closeStudy } from './extras/study.js';
 
 function xEmit(n, d){ try{ (window.__ttakLast ||= {})[n] = d; document.dispatchEvent(new CustomEvent('ttak:'+n,{detail:d})) }catch{} }
 
-const KEYS = { guide: 'ttak.v2.lastGuide', quiz: 'ttak.v2.lastQuiz', gemKey: 'ttak.v1.geminiKey', gemModel: 'ttak.v1.geminiModel' };
+const KEYS = { guide: 'ttak.v2.lastGuide', quiz: 'ttak.v2.lastQuiz' };
 const storage = store.raw() || memoryStorage();
 const VIEWS = ['home', 'make', 'guide', 'quiz', 'survey', 'about'];
 const SRC_CLASS = { slide: 'slide', note: 'note', ai: 'ai' };
@@ -43,7 +45,7 @@ const S = {
   progress: 0,
   input: { course: '', week: 1 },
   isDemo: false,
-  engine: 'paste',
+  engine: 'api',
   prompt: null,
   doc: readJSON(KEYS.guide),
   quiz: readJSON(KEYS.quiz),
@@ -84,10 +86,13 @@ function route() {
   }
   const titles = { home: '', make: '만들기', guide: '복습 노트', quiz: '떠올리기 퀴즈', survey: '사용 후기', about: '소개' };
   document.title = (titles[v] ? titles[v] + ' · ' : '') + '딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트';
+  if (v !== 'guide') closeStudy();
+  if (v !== 'make') apiAbort?.abort();
   if (v === 'guide') renderGuide();
   if (v === 'quiz') renderQuiz();
   if (v === 'survey') renderSurvey();
   if (v === 'make') refreshCourseList();
+  if (v !== 'make' && S.analysis && S.step === 3) $('#api-status').textContent = '';
   const after = S.afterRoute;
   S.afterRoute = null;
   if (after) after();
@@ -134,18 +139,30 @@ function renderHeroStrip() {
   const line = h('div.ms-line', h('span', '진도선'));
   const next = h('div.ms-next', '다음 주 →');
   el.append(line, next);
-  requestAnimationFrame(() => {
+  const align = () => {
+    if (!el.clientWidth) return;
     const cells = el.querySelectorAll('.ms');
     const a = cells[7];
     const b = cells[8];
     const x = (a.offsetLeft + a.offsetWidth + b.offsetLeft) / 2;
     line.style.setProperty('left', x + 'px');
     next.style.setProperty('left', b.offsetLeft + 8 + 'px');
-  });
+  };
+  requestAnimationFrame(align);
+  if ('ResizeObserver' in window) new ResizeObserver(align).observe(el);
+  else window.addEventListener('resize', align);
 }
 
 // ======================= make: step 1 =======================
 function setSlidesMode(mode) {
+  if (S.slidesMode !== mode) {
+    invalidateAnalysis();
+    if (mode === 'text' && !S.pdfFile) {
+      readJob++;
+      $('#pdf-file').value = '';
+      $('#pdf-status').textContent = '';
+    }
+  }
   S.slidesMode = mode;
   for (const b of $$('[data-slides-mode]')) {
     const on = b.dataset.slidesMode === mode;
@@ -258,12 +275,23 @@ function inputError(problems) {
   box.focus();
 }
 
-function clearInk() {
-  S.inkFile = null;
-  S.ink = null;
-  S.inkBusy = null;
-  $('#ink-file').value = '';
-  $('#ink-status').textContent = '';
+let readJob = 0, notesJob = 0, inputRevision = 0;
+function invalidateAnalysis() {
+  inputRevision++;
+  apiAbort?.abort();
+  S.analysis = S.prompt = null;
+  S.isDemo = false;
+  if (S.step !== 1) showStep(1, false);
+}
+
+function resetFiles() {
+  readJob++;
+  notesJob++;
+  invalidateAnalysis();
+  S.pdfSlides = S.pdfFile = S.inkFile = S.ink = S.inkBusy = null;
+  for (const id of ['pdf-file', 'ink-file', 'notes-file']) $('#' + id).value = '';
+  for (const id of ['pdf-status', 'ink-status', 'notes-status']) $('#' + id).textContent = '';
+  xEmit('input-reset', {});
 }
 
 function demoFill() {
@@ -274,10 +302,7 @@ function demoFill() {
   setSlidesMode('text');
   $('#slides-text').value = DEMO.DEMO_SLIDES_TEXT;
   $('#notes').value = DEMO.DEMO_NOTES;
-  S.pdfSlides = null;
-  S.pdfFile = null;
-  $('#pdf-status').textContent = '';
-  clearInk();
+  resetFiles();
   $('#notes-status').textContent = '예시 타이핑 필기 (창작) · 1–8쪽에 쪽 번호가 달려 있어요';
   inputError('');
   updateCarry();
@@ -292,7 +317,7 @@ function demoFillWeek4() {
   setSlidesMode('text');
   $('#slides-text').value = DEMO.DEMO_WEEK4_SLIDES_TEXT;
   $('#notes').value = DEMO.DEMO_WEEK4_NOTES;
-  clearInk();
+  resetFiles();
   $('#notes-status').textContent = '예시 4주차 타이핑 필기 (창작)';
   toast('예시 4주차를 채웠어요. “진도 찾기”를 눌러 보세요.');
 }
@@ -328,13 +353,17 @@ async function compareInk() {
     status.textContent = `「${file.name}」 준비됨 — 쪽마다 비교하려면 ① 교안도 PDF로 올려 주세요.`;
     return;
   }
+  const current = () => S.inkFile === file && S.pdfFile === base;
+  const report = (label) => (i, n) => { if (current()) status.textContent = `${label}… ${i}/${n}쪽`; };
   const job = (async () => {
-    const b = await renderGrayPages(base, { width: 320, onProgress: (i, n) => (status.textContent = `깨끗한 교안 그리는 중… ${i}/${n}쪽`) });
+    const b = await renderGrayPages(base, { width: 320, onProgress: report('깨끗한 교안 그리는 중') });
+    if (!current()) return;
     const a = await renderGrayPages(file, {
       width: 320,
       sizes: b.map((p) => ({ width: p.width, height: p.height })),
-      onProgress: (i, n) => (status.textContent = `필기한 교안과 비교하는 중… ${i}/${n}쪽`),
+      onProgress: report('필기한 교안과 비교하는 중'),
     });
+    if (!current()) return;
     const m = Math.min(a.length, b.length);
     const ratios = [];
     for (let i = 0; i < m; i++) ratios.push(inkRatio(b[i].gray, a[i].gray, b[i].width, b[i].height));
@@ -350,7 +379,7 @@ async function compareInk() {
     if (S.inkBusy === job) {
       console.warn('ink pdf compare failed', e);
       const msg = await pdfReadMessage(e, file, 'ink');
-      status.textContent = `필기한 교안을 비교하지 못했어요. ${msg}`;
+      if (S.inkBusy === job && current()) status.textContent = `필기한 교안을 비교하지 못했어요. ${msg}`;
     }
   } finally {
     if (S.inkBusy === job) S.inkBusy = null;
@@ -398,6 +427,7 @@ async function analyze() {
     return inputError(problems);
   }
   if (S.inkBusy) {
+    const revision = inputRevision;
     const btn = $('#analyze-btn');
     btn.disabled = true;
     try {
@@ -407,16 +437,19 @@ async function analyze() {
     } finally {
       btn.disabled = false;
     }
+    if (revision !== inputRevision) return;
   }
   const notesText = $('#notes').value;
   if (notesTooLarge(notesText)) return inputError([{ msg: NOTES_TOO_BIG, field: FIELD_LABEL.notes }]);
-  const ink = S.ink ? { ratios: S.ink.ratios, statuses: S.ink.statuses, kind: S.inkKind } : null;
-  if (!notesText.trim() && !ink) {
+  const fromPDF = S.slidesMode === 'pdf' && S.pdfFile;
+  const ink = fromPDF && S.ink ? { ratios: S.ink.ratios, statuses: S.ink.statuses, kind: S.inkKind } : null;
+  if (!notesText.trim() && !ink && !fromPDF) {
     return inputError([{ msg: S.inkFile && !S.pdfFile ? '필기한 교안을 비교하려면 ① 교안도 PDF로 올려 주세요. 아니면 타이핑 필기(b)를 넣어 주세요.' : '필기를 넣어 주세요 — 필기한 교안 PDF(a) 또는 타이핑 필기(b) 중 하나면 돼요.', field: FIELD_LABEL.notes }]);
   }
   if (S.carry && $('#carry-merge')?.checked) slides = mergeCarryOver(S.carry, slides);
   const a = analyzeLecture({ slides, notesText, ink });
-  if (!a.notes.items.length && !ink) return inputError([{ msg: '필기에서 글을 찾지 못했어요. 내용이 맞는지 확인해 주세요.', field: FIELD_LABEL.notes }]);
+  if (!a.notes.items.length && !ink && !fromPDF) return inputError([{ msg: '필기에서 글을 찾지 못했어요. 내용이 맞는지 확인해 주세요.', field: FIELD_LABEL.notes }]);
+  a.singleInk = !!fromPDF && !S.inkFile && $('#single-ink').checked;
   S.analysis = a;
   S.input = { course, week };
   S.isDemo = isDemoInput(slides);
@@ -580,7 +613,7 @@ function renderSlideRows() {
           'div.slide-row__head',
           h('span', `${slideLabel(s)}쪽`),
           h('span', p.title),
-          h('span', { class: ['st', gap ? 'st--gap' : `st--${p.status}`] }, gap ? '필기 없음 · 교안으로 설명' : STATUS_LABEL[p.status]),
+          h('span', { class: ['st', gap ? 'st--gap' : `st--${p.status}`] }, a.singleInk && !s.carriedFrom ? '필기본 · 비교 전' : gap ? '필기 없음 · 교안으로 설명' : STATUS_LABEL[p.status]),
           p.chars ? h('small', `타이핑 ${p.chars}자`) : null,
           p.inkRatio != null && p.inkStatus !== STATUS.NONE ? h('small', `${INK_WORD[S.inkKind]} ${(p.inkRatio * 100).toFixed(1)}%`) : null,
         ),
@@ -618,6 +651,7 @@ function setProgress(p, manual = true) {
   if (!a) return;
   const n = a.slides.length;
   p = Math.max(0, Math.min(n, Math.round(p)));
+  if (p!==S.progress) apiAbort?.abort();
   S.progress = p;
   const cells = $$('#strip .cell');
   cells.forEach((c, i) => {
@@ -641,7 +675,10 @@ function setProgress(p, manual = true) {
   renderPreviewCallout();
   renderAmount();
   $('#to-generate').disabled = p === 0;
-  if (S.step === 3) refreshGenerate();
+  if (S.step === 3) {
+    if (p) refreshGenerate();
+    else {S.prompt=null;showStep(2,false);}
+  }
   if (manual) renderSlideRows();
 }
 
@@ -682,6 +719,7 @@ function suggestionText(a) {
     const s = a.slides[i - 1];
     return s ? `${slideLabel(s)}쪽` : `${i}쪽`;
   };
+  if (!cov.progress && !a.ink && !a.notes.items.length) return 'PDF 한 개는 비교할 원본이 없어요. 오늘 마지막으로 배운 쪽을 아래에서 직접 고르세요.';
   if (!cov.progress) return '필기가 있는 쪽을 찾지 못했어요. 오늘 수업이 끝난 쪽으로 진도선을 옮겨 주세요.';
   const parts = [];
   if (cov.inkProgress) parts.push(S.inkKind === 'pan' ? `판서가 있는 마지막 쪽 ${lab(cov.inkProgress)}` : `마지막 필기 쪽 ${lab(cov.inkProgress)} (필기한 교안)`);
@@ -711,7 +749,7 @@ function renderCovSummary() {
   box.append(
     covBig(a, s, n),
     h('div.cov-text', h('p.cov-suggest', suggestionText(a)), S.progress ? h('p', covEndText(a, s)) : null, ...rangeStatement(n, S.progress).slice(1).map((t) => h('p.cov-range.cov-range--next', t))),
-    h(
+    a.singleInk ? h('div.cov-chips',h('span','필기본 한 개 · 손글씨 위치는 자동 비교하지 않아요'),h('span.c-em', `타이핑 강조 ${cov.emphasis.length}곳`)) : h(
       'div.cov-chips',
       h('span.c-ink', `필기 있음 ${count(STATUS.INK)}쪽`),
       h('span.c-light', { title: '필기가 짧게 있는 쪽 — 배운 쪽으로 셈' }, `필기 조금 ${count(STATUS.LIGHT)}쪽`),
@@ -785,7 +823,7 @@ function toGenerate() {
   if (!S.analysis || !S.progress) return;
   const saved = saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: S.analysis.slides, onFail: notifyStorageFull });
   if (saved) toast(`${S.input.week}주차 진도선(${saved.stoppedLabel}쪽)을 저장했어요 — 다음 주에 이어서 보여 드려요`, 2800);
-  selectEngine(S.isDemo ? 'demo' : S.engine === 'demo' ? 'paste' : S.engine);
+  selectEngine(S.isDemo ? 'demo' : S.engine === 'demo' ? 'api' : S.engine);
   showStep(3);
 }
 
@@ -794,7 +832,15 @@ function refreshGenerate() {
   const first = a.slides[0];
   const last = a.slides[S.progress - 1];
   $('#gen-range').textContent = `${slideLabel(first)}–${last ? slideLabel(last) : S.progress}쪽만 사용`;
+  const config = aiConfig();
   const pages = inkPagesWithin(S.progress);
+  const withPictures = S.engine === 'api' && config.provider === 'gemini';
+  $('#eng-demo').hidden = !S.isDemo;
+  if (a.singleInk && config.provider!=='gemini') $('#eng-api').title='선택한 AI에는 글만 보내요.';
+  else $('#eng-api').removeAttribute('title');
+  const pictures = notePictures(a, S.progress, S.slidesMode === 'pdf' && S.pdfFile, S.inkFile, pages, withPictures, () => {apiAbort?.abort(); refreshGenerate();});
+  $('#picture-exclusion').hidden = S.engine!=='api' || withPictures || S.slidesMode!=='pdf' || !S.pdfFile;
+  const selectedInk = pictures.filter(p => p.kind === 'ink').map(p => p.index);
   const kind = INK_KIND[S.inkKind];
   const promptInput = {
     course: S.input.course,
@@ -803,9 +849,10 @@ function refreshGenerate() {
     notes: a.notes.items,
     coverage: a.coverage,
     progress: S.progress,
-    ink: pages.length ? { pages, kind: S.inkKind, attached: S.engine === 'gemini' } : null,
+    ink: withPictures && selectedInk.length ? {pages:selectedInk, kind:S.inkKind, attached:true} : S.engine === 'paste' && pages.length ? {pages, kind:S.inkKind, attached:false} : null,
   };
-  S.prompt = buildPrompt(promptInput);
+  S.prompt = {...buildPrompt(promptInput), pictures};
+  if (pictures.length) S.prompt.text += '\n첨부한 원본 그림은 해당 P번호의 교안 근거로, 손필기는 별도의 필기 근거로 사용한다. 그래프·수식·도식에서 확인한 관계와 추가 해석을 구분하라.';
   $('#prompt-box').value = S.prompt.text;
   $('#prompt-meta').textContent = `약 ${S.prompt.text.length.toLocaleString()}자 · 교안 ${S.prompt.coveredCount}쪽 + 그 쪽들의 필기만 들어 있어요${S.prompt.truncated ? ' · 너무 길어 일부 필기를 뺐어요' : ''}`;
   const hint = $('#paste-ink-hint');
@@ -813,7 +860,12 @@ function refreshGenerate() {
   hint.textContent = pages.length
     ? `손글씨도 쓰려면 AI 채팅에 ${kind.what} PDF(진도선 안쪽 ${pages[0]}–${pages[pages.length - 1]}쪽)를 함께 첨부하세요. 근거는 ${kind.prefix}-p번호로 달려요.`
     : '';
-  $('#gemini-ink-note').textContent = pages.length ? ` + ${S.inkKind === 'pan' ? '판서본' : '필기한 교안'} ${pages.length}쪽의 그림(1024px)` : '';
+  const source = `진도선 안쪽 ${S.prompt.coveredCount}쪽의 교안 글${S.prompt.sentNoteIds.length ? `과 타이핑 필기 ${S.prompt.sentNoteIds.length}줄` : ''}`;
+  const note = S.prompt.truncated ? ' 길이 제한으로 일부 필기는 제외했어요.' : '';
+  const destination = config.provider === 'opencode' ? 'OpenCode' : config.label;
+  $('#api-scope').textContent = (config.provider === 'gemini'
+    ? `Google에 보낼 자료: ${source}. ${pictures.length ? `이미지 ${pictures.length}장 (교안 ${pictures.length-selectedInk.length}장 · ${kind.label} ${selectedInk.length}장).` : '그림은 보내지 않아요.'}`
+    : `${destination}에 보내는 자료: ${source}. 필기 이미지는 진도 계산에만 쓰며, 손글씨 내용은 읽지 않아요.`) + note;
   const demoBtn = $('#eng-demo');
   demoBtn.disabled = !S.isDemo;
   demoBtn.title = S.isDemo ? '' : '예시 수업을 넣었을 때만 쓸 수 있어요';
@@ -826,6 +878,7 @@ function refreshGenerate() {
 }
 
 function selectEngine(e) {
+  if (e !== 'api') apiAbort?.abort();
   if (e === 'demo' && !S.isDemo) e = 'paste';
   S.engine = e;
   for (const b of $$('[data-engine]')) {
@@ -835,7 +888,7 @@ function selectEngine(e) {
   }
   $('#pane-demo').hidden = e !== 'demo';
   $('#pane-paste').hidden = e !== 'paste';
-  $('#pane-gemini').hidden = e !== 'gemini';
+  $('#pane-api').hidden = e !== 'api';
   if (S.analysis && S.progress) refreshGenerate(); // the prompt says whether ink pages are attached
 }
 
@@ -855,10 +908,13 @@ function showBoxError(sel, err) {
 }
 
 async function runDemoEngine() {
+  const source = S.analysis;
+  if (!source || !S.isDemo) return;
   try {
     const res = await fetch('data/demo-guide.json');
     if (!res.ok) throw new Error(`예시 복습 노트를 불러오지 못했어요 (${res.status})`);
     const guide = normalizeGuide(await res.json());
+    if (source !== S.analysis || !S.isDemo) return;
     finalizeGuide(guide, '예시 (미리 만든 결과)');
   } catch (e) {
     toast(/[가-힣]/.test(e?.message || '') ? e.message : '예시 복습 노트를 불러오지 못했어요');
@@ -885,67 +941,71 @@ function runPasteEngine() {
   }
 }
 
-let geminiAbort = null;
-async function runGeminiEngine() {
-  showBoxError('#gemini-error', null);
-  const key = $('#gemini-key').value.trim();
-  const model = $('#gemini-model').value.trim() || DEFAULT_MODEL;
-  if ($('#gemini-remember').checked && key) store.set(KEYS.gemKey, key);
-  store.set(KEYS.gemModel, model);
-  const btn = $('#gemini-run');
-  const status = $('#gemini-status');
+let apiAbort = null;
+async function runAPIEngine() {
+  if (apiAbort || !S.analysis || !S.progress || S.engine !== 'api') return;
+  showBoxError('#api-error', null);
+  const config = aiConfig();
+  if (!requireKey(config)) {$('#api-run').focus({preventScroll:true});return openAISettings(true);}
+  const btn = $('#api-run'), status = $('#api-status');
   btn.disabled = true;
-  geminiAbort = new AbortController();
-  const timer = setTimeout(() => geminiAbort.abort(), 300000);
+  $('#api-stop').hidden = false;
+  const controller = apiAbort = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180000);
+  const source = S.analysis, progress = S.progress;
+  const changed = () => source !== S.analysis || progress !== S.progress || S.engine !== 'api' || S.step !== 3;
   try {
-    if (!key) throw new ReplyError('Gemini API 키를 먼저 넣어 주세요.', '');
     refreshGenerate();
-    let images = [];
-    const pages = S.prompt.inkPages || [];
-    if (pages.length) {
-      const own = S.analysis.slides.filter((s) => !s.carriedFrom);
-      const pdfPageOf = (idx) => own.findIndex((s) => s.index === idx) + 1;
-      const prefix = INK_KIND[S.inkKind].prefix;
-      const shots = await renderJpegPages(S.inkFile, pages.map(pdfPageOf), { width: 1024, onProgress: (i, n) => (status.textContent = `${S.inkKind === 'pan' ? '판서본' : '필기한 교안'} 그림 만드는 중… ${i}/${n}쪽`) });
-      images = shots.map((im) => {
-        const idx = own[im.page - 1].index;
-        return { label: `${prefix}-p${idx} (교안 ${idx}쪽에 ${S.inkKind === 'pan' ? '교수님이 판서한' : '내가 필기한'} 페이지)`, mimeType: im.mimeType, data: im.data };
-      });
-    }
-    const onTry = (id, i) => {
-      status.textContent = i === 0 ? `${id}로 만드는 중… 보통 20–60초 걸려요` : `${model}이 응답하지 않아 ${id}로 다시 시도하는 중…`;
-    };
-    const { text, model: used } = await generateWithFallback({ apiKey: key, model, prompt: S.prompt.text, images, signal: geminiAbort.signal, onTry });
-    status.textContent = '받았어요. 근거를 대조하는 중…';
-    const guide = parseReply(text, { engine: 'gemini' });
-    status.textContent = '';
-    finalizeGuide(guide, `Gemini API (${used})`);
+    const prompt = S.prompt;
+    const pages = prompt.inkPages;
+    const hasText = source.slides.some(s => s.index <= progress && s.text.trim()) || prompt.sentNoteIds.length;
+    if (!hasText && !prompt.pictures.length) throw Error('이 범위에 읽을 글이 없어요. Gemini에서 교안 그림을 선택하거나 타이핑 필기를 추가해 주세요.');
+    const images = await preparePictures(prompt.pictures, S.pdfFile, source.singleInk ? S.pdfFile : S.inkFile, INK_KIND[S.inkKind], status, controller.signal);
+    if (changed() || controller.signal.aborted || prompt !== S.prompt) return;
+    status.textContent = `${config.label}${config.model===config.label?'':' · '+config.model} 응답을 기다리고 있어요.`;
+    const response = await askAI(config, {prompt: prompt.text, images, signal: controller.signal});
+    if (changed() || controller.signal.aborted) return;
+    const guide = parseReply(response.text, {engine: config.provider});
+    const method = config.label + (response.model===config.label ? '' : ` (${response.model})`)
+      + (config.subscription ? ' · 구독' : '') + (config.effort ? ` · 추론 ${config.effort}` : '');
+    finalizeGuide(guide, method + (images.length ? ` · 이미지 ${images.length}장 전송` : ' · 글만 전송'), {sentNoteIds: prompt.sentNoteIds, inkPages: pages, pictures:prompt.pictures});
   } catch (e) {
-    status.textContent = '';
-    if (key) xEmit('engine-error', { engine: 'gemini', message: (e && e.message) || String(e) }); // no key = nothing failed
-    showBoxError('#gemini-error', e);
+    if (changed() || controller.signal.aborted) return;
+    xEmit('engine-error', {engine: config.provider, message: e.message});
+    showBoxError('#api-error', e);
   } finally {
     clearTimeout(timer);
+    apiAbort = null;
+    status.textContent = controller.signal.aborted && !changed() ? '요청을 중단했어요. 이전 노트는 그대로예요.' : '';
     btn.disabled = false;
+    $('#api-stop').hidden = true;
   }
 }
 
-function finalizeGuide(guide, engine) {
+function finalizeGuide(guide, engine, sent = null) {
   const a = S.analysis;
-  const inkPages = inkPagesWithin(S.progress);
+  if (!a) return;
+  const inkPages = sent?.inkPages ?? inkPagesWithin(S.progress);
   const v = verifyGuide(guide, {
     slides: a.slides,
     notes: a.notes.items,
+    sentNoteIds: sent?.sentNoteIds,
+    picturePages: sent?.pictures.map(p=>p.index),
     progress: S.progress,
     coverage: a.coverage,
     ink: inkPages.length ? { kind: S.inkKind, pages: inkPages } : null,
   });
-  if (!v.slides.some((s) => !s.missing)) {
+  for (const card of v.slides) {
+    card.originalText = a.slides.find(s => s.index === card.slide)?.text || '';
+    card.localNoteIds = a.coverage.slides.find(s => s.index === card.slide)?.noteIds || [];
+  }
+  if (!v.slides.some((s) => !s.missing && (s.summary.length || s.notes.length || s.emphasis.length || s.pitfalls.length))) {
     const err = new ReplyError('진도선 안쪽 쪽에 대한 해설이 하나도 없어요.', 'AI가 다른 쪽 번호를 썼을 수 있어요. 프롬프트를 다시 보내 보세요.');
-    showBoxError(S.engine === 'gemini' ? '#gemini-error' : '#reply-error', err);
+    showBoxError(S.engine === 'api' ? '#api-error' : '#reply-error', err);
     if (S.engine === 'demo') toast(err.message);
     return;
   }
+  if (sent && !v.questions.length) v.warnings.push('근거가 확인되는 퀴즈가 없어요. 노트는 보관되며, 만들기에서 다시 요청할 수 있어요.');
   markRun('guide');
   S.run = { ...S.run, engine, demo: S.isDemo };
   saveRun(storage, S.run);
@@ -961,7 +1021,9 @@ function finalizeGuide(guide, engine) {
     total: a.slides.length,
     engine,
     demo: S.isDemo,
-    inkKind: a.ink ? S.inkKind : null,
+    inkKind: a.ink || a.singleInk ? S.inkKind : null,
+    singleInk: a.singleInk,
+    pictureKinds: Object.fromEntries((sent?.pictures || []).map(p=>[p.index,p.kind])),
     createdAt: new Date().toISOString(),
     labels,
     slides: v.slides,
@@ -981,6 +1043,8 @@ function finalizeGuide(guide, engine) {
   };
   saveWeek(storage, { course: S.input.course, week: S.input.week, progress: S.progress, slides: a.slides, onFail: notifyStorageFull });
   writeJSON(KEYS.guide, S.doc);
+  saveLesson(S.doc);
+  if (S.slidesMode === 'pdf') rememberPDFs(S.doc, a, S.pdfFile, S.inkFile);
   S.quiz = null;
   store.remove(KEYS.quiz);
   location.hash = '#/guide';
@@ -1096,7 +1160,8 @@ function renderGuide() {
           h('h2.scard__title', s.title),
           h(
             'div.scard__sub',
-            h('span', { class: ['st', `st--${s.coverage === 'none' ? 'gap' : s.coverage || 'ink'}`] }, s.coverage === 'none' ? '필기 없음 · 교안으로 설명' : STATUS_LABEL[s.coverage] || STATUS_LABEL.ink),
+            h('span', { class: ['st', `st--${s.coverage === 'none' ? 'gap' : s.coverage || 'ink'}`] }, doc.singleInk ? '필기본 한 개' : s.coverage === 'none' ? '필기 없음 · 교안으로 설명' : STATUS_LABEL[s.coverage] || STATUS_LABEL.ink),
+            doc.pictureKinds?.[s.slide] ? h('span.hint',doc.pictureKinds[s.slide] === 'ink' ? '필기본 이미지 전송' : '교안 이미지 전송') : null,
             ...cues.map((c) => h('span.badge-em', cueLabel(c))),
           ),
         ),
@@ -1160,13 +1225,7 @@ function startNextWeek() {
   $('#week').value = String(d.week + 1);
   $('#slides-text').value = '';
   $('#notes').value = '';
-  $('#notes-status').textContent = '';
-  $('#pdf-status').textContent = '';
-  $('#pdf-file').value = '';
-  S.pdfSlides = null;
-  S.pdfFile = null;
-  clearInk();
-  S.analysis = null;
+  resetFiles();
   resetRun();
   showStep(1, false);
   updateCarry();
@@ -1175,7 +1234,9 @@ function startNextWeek() {
 
 // ======================= quiz =======================
 function saveQuiz() {
-  writeJSON(KEYS.quiz, S.quiz);
+  if (S.quiz) S.quiz.lesson = S.doc.createdAt;
+  saveAttempt(S.doc, S.quiz);
+  if (readJSON(KEYS.guide)?.createdAt === S.doc.createdAt) writeJSON(KEYS.quiz, S.quiz);
 }
 
 function renderQuiz() {
@@ -1229,9 +1290,15 @@ function renderQuestion(wrap) {
   if (!q.revealed) {
     const ta = h('textarea#quiz-answer', { rows: '3', placeholder: cur.type === '예측' ? '내 예상: …' : '기억나는 대로 적어 보세요' });
     const revealBtn = h('button.btn.btn--primary', { type: 'button', disabled: true }, '정답 보기');
-    ta.addEventListener('input', () => (revealBtn.disabled = !Q.canReveal(ta.value)));
+    ta.value = q.draft || '';
+    revealBtn.disabled = !Q.canReveal(ta.value);
+    ta.addEventListener('input', () => {
+      revealBtn.disabled = !Q.canReveal(ta.value);
+      S.quiz.draft = ta.value;
+      saveQuiz();
+    });
     const doReveal = (val) => {
-      S.quiz = Q.reveal(S.quiz, val);
+      S.quiz = { ...Q.reveal(S.quiz, val), draft: '' };
       saveQuiz();
       renderQuiz();
       requestAnimationFrame(() => $('.grade .btn')?.focus());
@@ -1276,7 +1343,8 @@ function onQuizDone() {
   const sum = Q.summary(S.quiz);
   S.doc.quizResult = { firstPct: sum.first.percent, afterPct: sum.after.percent, total: sum.total, rounds: sum.rounds, quizMs: runSummary(S.run).quizMs };
   writeJSON(KEYS.guide, S.doc);
-  xEmit('quiz-done', { quiz: S.quiz, results: S.doc.quizResult });
+  saveLesson(S.doc);
+  xEmit('quiz-done', { quiz: S.quiz, results: S.doc.quizResult, guide: S.doc });
 }
 
 function renderRoundEnd(wrap) {
@@ -1311,7 +1379,7 @@ function renderQuizResult(wrap) {
       qr?.quizMs != null ? h('p.measure', `⏱ 퀴즈 ${formatDuration(qr.quizMs)}`) : null,
       sum.weak.length ? h('div', h('h2.sec__title', '처음에 막혔던 문제 — 복습 노트에서 다시 보기'), h('ul.weak', sum.weak.map((w) => h('li', h('span.marks', `처음 ${Q.MARK_LABEL[w.first]} → 다시 푼 뒤 ${Q.MARK_LABEL[w.last] || '·'}`), w.slide ? h('a', { href: '#/guide', onClick: () => setTimeout(() => $(`#s-${w.slide}`)?.scrollIntoView(), 50) }, `${lab(doc, w.slide)}쪽`) : null, h('span', w.question))))) : h('p', '처음부터 모두 ○ — 잘했어요!'),
       h('p.small', '점수는 스스로 채점한 결과예요.'),
-      h('div.actions', h('a.btn.btn--primary', { href: '#/survey' }, '사용 후기 남기기'), h('a.btn', { href: '#/guide' }, '복습 노트로'), h('button.btn.btn--ghost', { type: 'button', onClick: () => { S.quiz = null; store.remove(KEYS.quiz); renderQuiz(); } }, '처음부터 다시')),
+      h('div.actions', h('a.btn.btn--primary', { href: '#/survey' }, '사용 후기 남기기'), h('a.btn', { href: '#/guide' }, '복습 노트로'), h('button.btn.btn--ghost', { type: 'button', onClick: () => { S.quiz = null; saveAttempt(S.doc, null); store.remove(KEYS.quiz); renderQuiz(); } }, '처음부터 다시')),
     ),
   );
 }
@@ -1435,7 +1503,11 @@ function issueLink() {
 // ======================= present mode =======================
 async function openPresent() {
   const dlg = $('#present');
-  const url = location.href.split('#')[0];
+  const url = localPreview ? 'https://seo7678.github.io/dku-ttak/' : new URL('./', location.href).href;
+  if (localPreview) {
+    $('#present-title').textContent = '휴대폰으로 공개 웹앱 열기';
+    $('#present-hint').textContent = '공개 웹앱이 열려요. 이 PC의 학습 기록과 AI 연결은 옮겨지지 않아요.';
+  }
   $('#present-url').textContent = url;
   const box = $('#present-qr');
   clear(box);
@@ -1463,7 +1535,7 @@ async function demoGuideFlow() {
 }
 
 // ======================= wiring =======================
-function bindDrop(drop, onFile) {
+function bindDrop(drop, field) {
   drop.addEventListener('dragover', (e) => {
     e.preventDefault();
     drop.classList.add('is-over');
@@ -1472,7 +1544,11 @@ function bindDrop(drop, onFile) {
   drop.addEventListener('drop', (e) => {
     e.preventDefault();
     drop.classList.remove('is-over');
-    onFile(e.dataTransfer.files[0]);
+    if (!e.dataTransfer.files.length) return;
+    const dt = new DataTransfer();
+    dt.items.add(e.dataTransfer.files[0]);
+    field.files = dt.files;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
 
@@ -1499,6 +1575,8 @@ function bind() {
   form.addEventListener('input', (e) => e.target.removeAttribute?.('aria-invalid'));
   form.addEventListener('change', (e) => e.target.removeAttribute?.('aria-invalid'));
   form.addEventListener('input', (e) => {
+    if (e.target.id === 'notes') notesJob++;
+    if (e.target.type !== 'file') invalidateAnalysis();
     if (['course', 'week'].includes(e.target.id)) updateCarry();
     if (e.target.id !== 'carry-merge' && e.target.name !== 'ink-kind') markRun('start');
   });
@@ -1506,25 +1584,33 @@ function bind() {
   // 교안 PDF
   const pdfInput = $('#pdf-file');
   const handlePdf = async (file) => {
-    if (!file) return;
+    const job = ++readJob;
+    if (file && $('#notes').value === DEMO.DEMO_NOTES && $('#slides-text').value === DEMO.DEMO_SLIDES_TEXT && $('#notes-status').textContent.startsWith('예시')) {
+      $('#notes').value = $('#notes-status').textContent = '';
+    }
+    invalidateAnalysis();
+    S.pdfSlides = S.pdfFile = S.ink = S.inkBusy = null;
+    if (!file) {
+      $('#pdf-status').textContent = '';
+      compareInk();
+      return;
+    }
     const status = $('#pdf-status');
+    $('#ink-status').textContent = S.inkFile ? '새 교안과 비교할 준비 중…' : '';
     clear(status);
     status.textContent = `「${file.name}」 읽는 중…`;
     markRun('start');
     try {
-      const pages = await extractPdfPages(file, (i, n) => (status.textContent = `「${file.name}」 읽는 중… ${i}/${n}쪽`));
+      const pages = await extractPdfPages(file, (i, n) => { if (job === readJob) status.textContent = `「${file.name}」 읽는 중… ${i}/${n}쪽`; });
+      if (job !== readJob) return;
       const slides = slidesFromPages(pages);
       const filled = slides.filter((s) => s.text.trim()).length;
-      if (!filled) {
-        S.pdfSlides = null;
-        S.pdfFile = null;
-        status.textContent = PDF_NO_TEXT_MESSAGE;
-        return;
-      }
+      for (const slide of slides) if (!slide.text.trim()) slide.title = '그림으로 된 쪽';
       S.pdfSlides = slides;
       S.pdfFile = file;
       clear(status);
-      status.append(
+      if (!filled) status.textContent = `✓ ${slides.length}쪽 · 글자 없는 스캔본이에요. 진도선을 정하고 Gemini에 보낼 그림을 고르세요.`;
+      else status.append(
         `✓ ${slides.length}쪽 읽음 (글자 있는 쪽 ${filled}) · 1쪽: 「${slides[0].title}」 `,
         h(
           'button.btn.btn--small.btn--ghost',
@@ -1541,25 +1627,40 @@ function bind() {
       );
       if (S.inkFile) compareInk();
     } catch (e) {
-      S.pdfSlides = null;
-      S.pdfFile = null;
+      if (job !== readJob) return;
+      S.pdfSlides = S.pdfFile = null;
       console.warn('slides pdf read failed', e);
-      status.textContent = await pdfReadMessage(e, file, 'slides');
+      const message = await pdfReadMessage(e, file, 'slides');
+      if (job === readJob) {
+        status.textContent = message;
+        compareInk();
+      }
     }
   };
   pdfInput.addEventListener('change', () => handlePdf(pdfInput.files[0]));
-  bindDrop($('#slides-pdf .drop'), handlePdf);
+  bindDrop($('#slides-pdf .drop'), pdfInput);
 
   // 필기한 교안 PDF (내 필기 / 교수님 판서본)
-  const handleInk = (file) => {
-    if (!file) return;
-    markRun('start');
-    S.inkFile = file;
-    S.ink = null;
-    compareInk();
+  const inkInput = $('#ink-file');
+  const syncInkMode = () => {
+    const paired = !!S.inkFile;
+    if (paired) $('#single-ink').checked = false;
+    $('#single-mode').hidden = paired;
+    $('#remove-ink').hidden = !paired;
+    $('#single-hint').hidden = !$('#single-ink').checked;
   };
-  $('#ink-file').addEventListener('change', (e) => handleInk(e.target.files[0]));
-  bindDrop($('.drop--ink'), handleInk);
+  $('#single-ink').addEventListener('change',syncInkMode);
+  $('#remove-ink').onclick = () => {inkInput.value=''; inkInput.dispatchEvent(new Event('change',{bubbles:true}));};
+  document.addEventListener('ttak:input-reset',()=>{ $('#single-ink').checked=false; syncInkMode(); });
+  inkInput.addEventListener('change', () => {
+    invalidateAnalysis();
+    markRun('start');
+    S.inkFile = inkInput.files[0] || null;
+    syncInkMode();
+    S.ink = S.inkBusy = null;
+    compareInk();
+  });
+  bindDrop($('.drop--ink'), inkInput);
   for (const r of $$('input[name="ink-kind"]')) {
     r.addEventListener('change', () => {
       if (!r.checked) return;
@@ -1571,6 +1672,7 @@ function bind() {
   // 타이핑 필기 file
   $('#notes-file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
+    const job = ++notesJob;
     if (!f) return;
     if (f.size > 512 * 1024) {
       $('#notes-status').textContent = NOTES_TOO_BIG;
@@ -1578,11 +1680,13 @@ function bind() {
       return;
     }
     try {
-      $('#notes').value = await readFileText(f);
+      const text = await readFileText(f);
+      if (job !== notesJob) return;
+      $('#notes').value = text;
+      $('#notes').dispatchEvent(new Event('input', { bubbles: true }));
       $('#notes-status').textContent = `「${f.name}」 열었어요 (${(f.size / 1024).toFixed(1)}KB)`;
-      markRun('start');
     } catch {
-      $('#notes-status').textContent = '파일을 읽지 못했어요.';
+      if (job === notesJob) $('#notes-status').textContent = '파일을 읽지 못했어요.';
     }
   });
   $('#copy-transcribe').addEventListener('click', async () => {
@@ -1601,42 +1705,38 @@ function bind() {
   });
   $('#parse-reply').addEventListener('click', runPasteEngine);
 
-  // gemini
-  const savedKey = store.get(KEYS.gemKey);
-  if (savedKey) {
-    $('#gemini-key').value = savedKey;
-    $('#gemini-remember').checked = true;
-  }
-  $('#gemini-model').value = currentModel(store.get(KEYS.gemModel));
-  $('#gemini-key-toggle').addEventListener('click', (e) => {
-    const inp = $('#gemini-key');
-    const show = inp.type === 'password';
-    inp.type = show ? 'text' : 'password';
-    e.currentTarget.textContent = show ? '숨기기' : '보기';
-    e.currentTarget.setAttribute('aria-pressed', String(show));
+  mountAI();
+  document.addEventListener('ttak:ai-change', () => {
+    apiAbort?.abort();
+    showBoxError('#api-error', null);
+    if (S.engine === 'api' && S.step === 3 && S.analysis && S.progress) refreshGenerate();
   });
-  $('#gemini-remember').addEventListener('change', (e) => {
-    if (!e.target.checked) store.remove(KEYS.gemKey);
-    else if ($('#gemini-key').value.trim()) store.set(KEYS.gemKey, $('#gemini-key').value.trim());
-  });
-  $('#gemini-clear').addEventListener('click', () => {
-    store.remove(KEYS.gemKey);
-    $('#gemini-key').value = '';
-    $('#gemini-remember').checked = false;
-    toast('저장된 키를 지웠어요');
-  });
-  $('#gemini-run').addEventListener('click', runGeminiEngine);
+  $('#api-run').addEventListener('click', runAPIEngine);
+  $('#api-stop').addEventListener('click', () => apiAbort?.abort());
 
+  if (localPreview) {
+    $('#present-open').title = '공개 웹앱 QR';
+    $('#present-open').setAttribute('aria-label', '공개 웹앱 QR 코드 크게 보기');
+    $('.present-btn__label').textContent = '웹앱 QR';
+  }
   $('#present-open').addEventListener('click', openPresent);
   $('#wipe-data').addEventListener('click', () => {
+    if (!confirm('이 브라우저의 노트·문답·풀이·임시 PDF와 저장한 키를 모두 지울까요? 연결한 폴더의 원본은 남습니다.')) return;
     const raw = store.raw();
     if (raw) for (const k of Object.keys(raw)) if (k.startsWith('ttak.')) raw.removeItem(k);
-    S.doc = null;
-    S.quiz = null;
+    resetFiles();
+    form.reset();
+    setSlidesMode('pdf');
+    S.inkKind = 'mine';
+    S.doc = S.quiz = null;
     S.run = emptyRun();
+    $('#reply-box').value = $('#prompt-box').value = '';
+    $('#guide-root').replaceChildren();
+    $('#quiz-root').replaceChildren();
+    updateCarry();
     refreshCourseList();
+    window.__ttakLast = {};
     xEmit('wipe', {});
-    toast('이 브라우저에 남은 기록을 모두 지웠어요');
   });
   // Browser-menu printing: show evidence too (closed <details> never print).
   window.addEventListener('beforeprint', () => $$('#guide-root details.evidence').forEach((d) => (d.open = true)));
@@ -1645,4 +1745,24 @@ function bind() {
 bind();
 renderHeroStrip();
 setSlidesMode('pdf');
+if (S.doc) {
+  const own = quizOf(S.doc);
+  if (own || (S.quiz?.lesson && S.quiz.lesson !== S.doc.createdAt)) S.quiz = own;
+  saveLesson(S.doc);
+}
+const restoreStudy = mountStudy({
+  doc: () => S.doc, quiz: () => S.quiz,
+  make: () => go('#/make', () => showStep(1, false)),
+  open(doc, view, page, ask) {
+    const same = S.doc?.createdAt === doc.createdAt;
+    S.doc = doc;
+    if (!same) S.quiz = quizOf(doc);
+    writeJSON(KEYS.guide, doc);
+    if (S.quiz) writeJSON(KEYS.quiz, S.quiz); else store.remove(KEYS.quiz);
+    go('#/'+view, () => {
+      if (view === 'guide') restoreStudy(doc, page, ask);
+      else window.scrollTo(0, 0);
+    });
+  },
+});
 route();

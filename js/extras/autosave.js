@@ -24,6 +24,7 @@ export function mount() {
     const box = $('x-resume');
     if (!box || !AUTOSAVE_DEFAULT || typeof indexedDB === 'undefined') return;
     let progress = null, total = 0, timer = null, restoring = false, pendingProgress = null;
+    let applyingSnapshot = false;
 
     const lines = () => ($('notes').value || '').split('\n').filter((l) => l.trim()).length;
     const kind = () => (document.querySelector('input[name="ink-kind"]:checked') || {}).value || 'mine';
@@ -31,22 +32,34 @@ export function mount() {
 
     async function save() {
       try {
-        if (restoring) return;
+        if (restoring || $('tab-pdf').getAttribute('aria-selected') !== 'true') return;
         const slides = fileOf('pdf-file');
         if (!slides) return; // demo path / nothing chosen: never save
         const ink = fileOf('ink-file');
                 await saveSnapshot(idbAdapter, {
           v: 1, savedAt: Date.now(),
           course: $('course').value, week: $('week').value, inkKind: kind(),
-          notesText: $('notes').value, slides, ink, progress,
-          counts: { pages: Number($('progress-range').max) || total, noteLines: lines() },
+          notesText: $('notes').value, slides, ink, progress, singleInk: $('single-ink').checked,
+          counts: { pages: total, noteLines: lines() },
         });
       } catch (e) { void e }
     }
     const later = () => { clearTimeout(timer); timer = setTimeout(save, 800); };
 
-    for (const id of ['pdf-file', 'ink-file', 'notes-file']) $(id) && document.addEventListener('change', (e) => { if (e.target && e.target.id === id) later(); }, true);
-    document.addEventListener('change', (e) => { if (e.target && e.target.name === 'ink-kind') later(); }, true);
+    function resetPending() {
+      clearTimeout(timer);
+      progress = pendingProgress = null;
+      total = 0;
+      restoring = false;
+    }
+    document.addEventListener('ttak:input-reset', resetPending);
+    document.addEventListener('change', (e) => {
+      const id = e.target?.id;
+      if (!['pdf-file', 'ink-file', 'notes-file'].includes(id)) return;
+      if (id !== 'notes-file' && !applyingSnapshot) resetPending();
+      later();
+    }, true);
+    document.addEventListener('change', (e) => { if (e.target?.name === 'ink-kind' || e.target?.id === 'single-ink') later(); }, true);
     for (const id of ['notes', 'course', 'week']) document.addEventListener('input', (e) => { if (e.target && e.target.id === id) later(); }, true);
     document.addEventListener('input', (e) => {
       if (e.target && e.target.id === 'progress-range' && !restoring) { progress = Number(e.target.value); later(); }
@@ -111,9 +124,20 @@ export function mount() {
       const radio = document.querySelector(`input[name="ink-kind"][value="${s.inkKind}"]`);
       if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
       setVal('notes', s.notesText || '');
-      setFile('pdf-file', s.slides);
-      if (s.ink) setFile('ink-file', s.ink);
-      setTimeout(() => { restoring = false; }, 15000); // saving resumes even if the user does not go on
+      $('notes-status').textContent = '';
+      applyingSnapshot = true;
+      try {
+        $('tab-pdf').click();
+        setFile('pdf-file', s.slides);
+        if (s.ink) setFile('ink-file', s.ink);
+        else {
+          $('ink-file').value = '';
+          $('ink-file').dispatchEvent(new Event('change', {bubbles:true}));
+        }
+        $('single-ink').checked = !!s.singleInk;
+        $('single-ink').dispatchEvent(new Event('change', {bubbles:true}));
+      } finally { applyingSnapshot = false; }
+      setTimeout(() => { restoring = false; }, 15000); // 진도를 누르지 않아도 이후 편집은 저장한다.
     }
 
     function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
@@ -123,7 +147,7 @@ export function mount() {
       if (!snap) return;
       const panel = el('div', 'x-panel');
       panel.append(el('p', 'x-panel__title', describeSnap(snap)));
-      panel.append(el('p', 'x-hint', '교안과 필기는 이 브라우저 안에만 저장되고 7일 뒤 지워져요. 서버로 가지 않아요. 같이 쓰는 컴퓨터라면 「지우기」를 누르세요.'));
+      panel.append(el('p', 'x-hint', '마지막 PDF 입력은 이 브라우저에서 7일간 이어서 열 수 있어요. 만료되면 다음 실행 때 지워요. 같이 쓰는 컴퓨터라면 「지우기」를 누르세요.'));
       const acts = el('div', 'x-actions');
       const go = btn('이어서 하기', 'btn btn--primary btn--small');
       const del = btn('지우기', 'btn btn--ghost btn--small');

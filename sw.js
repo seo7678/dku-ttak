@@ -1,6 +1,6 @@
 // Service worker: offline use after the first visit. All paths are relative to the worker's scope
 // so it works at /dku-ttak/ and at /. Bump VERSION when files change. Rollback: copy tools/sw-tombstone.js over sw.js.
-const VERSION = '4';
+const VERSION = 'study-6.2.0-r6';
 const CACHE = 'ttak-' + VERSION;
 const PRECACHE = [
   './',
@@ -10,6 +10,14 @@ const PRECACHE = [
   'assets/hatch.svg',
   'css/app.css',
   'css/extras.css',
+  'css/study.css',
+  'assets/icon-192.png',
+  'assets/icon-512.png',
+  'js/extras/study.js',
+  'js/extras/ai.js',
+  'js/extras/visuals.js',
+  'js/lib/opencode.js',
+  'js/extras/sources.js',
   'data/demo-guide.json',
   'js/app.js',
   'js/data/demo-lecture.js',
@@ -246,6 +254,8 @@ const PRECACHE = [
   'vendor/pretendard/Pretendard-Regular.subset.woff2',
   'vendor/pretendard/Pretendard-SemiBold.subset.woff2',
   'vendor/pretendard/pretendard.css',
+  'vendor/pretendard/OFL.txt',
+  'vendor/qrcode/LICENSE',
   'vendor/qrcode/qrcode.js',
 ];
 

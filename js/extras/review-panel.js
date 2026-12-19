@@ -42,13 +42,15 @@ function onQuizDone(d) {
   if (d === handledQuiz) return;
   handledQuiz = d;
   const qz = d.quiz;
-  if (!qz || !last.course) return;
+  // 보관함에서 퀴즈에 바로 들어오면 마지막으로 읽은 노트와 과목이 다를 수 있다.
+  const { course, week } = d.guide || last;
+  if (!qz || !course) return;
   const t = today();
   let changed = false;
   for (const q of qz.questions || []) {
     const m = qz.first && qz.first[q.qid];
     if (!m) continue;
-    const id = cardId(last.course, last.week, q.question);
+    const id = cardId(course, week, q.question);
     const c = deck.cards[id];
     if (!c) continue;
     deck = { v: 1, cards: { ...deck.cards, [id]: grade(c, m, t) } };

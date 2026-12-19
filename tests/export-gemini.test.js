@@ -21,7 +21,8 @@ test('prompt contains only slides inside the 진도선, the notes by page with i
   assert.match(p.text, /\[★ 별표, 시험\] "반복 횟수 n = log2/);
   assert.match(p.text, /"recall_questions"/);
   assert.match(p.text, /"notes"/);
-  assert.match(p.text, /아직 안 배운 쪽 \(해설 금지, 참고만\): 9\. 뉴턴-랩슨법의 수렴/);
+  assert.doesNotMatch(p.text, /아직 안 배운 쪽 \(해설 금지, 참고만\)|뉴턴-랩슨법의 수렴/);
+  assert.ok(p.sentNoteIds.includes('n8') && !p.sentNoteIds.includes('n27'));
   assert.equal(p.coveredCount, 8);
   assert.doesNotMatch(p.text, /pan-p\d|ink-p\d/); // no ink section unless ink pages are attached
 });
@@ -172,14 +173,15 @@ const modelOf = (url) => /models\/([^:]+):/.exec(url)[1];
 const hangUntilAbort = (url, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('a'), { name: 'AbortError' }))));
 
 test('gemini: defaults and currentModel maps retired saved ids', () => {
-  assert.equal(DEFAULT_MODEL, 'gemini-3.5-flash');
+  assert.equal(DEFAULT_MODEL, 'gemini-3.6-flash');
   assert.deepEqual(FALLBACK_MODELS, ['gemini-3.1-flash-lite', 'gemini-flash-latest']);
   assert.equal(currentModel(''), DEFAULT_MODEL);
   assert.equal(currentModel(null), DEFAULT_MODEL);
   assert.equal(currentModel('gemini-2.5-flash'), DEFAULT_MODEL);
   assert.equal(currentModel('gemini-1.5-pro'), DEFAULT_MODEL);
   assert.equal(currentModel('gemini-3.1-flash-lite'), 'gemini-3.1-flash-lite');
-  assert.match(friendlyGeminiError(404, ''), /gemini-3\.5-flash/);
+  assert.equal(currentModel('gemini-3.5-flash'), DEFAULT_MODEL);
+  assert.ok(friendlyGeminiError(404, '').includes(DEFAULT_MODEL));
 });
 
 test('gemini: shouldFallBack only for 404, 5xx, timeout', () => {

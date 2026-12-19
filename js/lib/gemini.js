@@ -1,7 +1,7 @@
 // Gemini REST call straight from the browser with the user's own key (BYOK). fetch is injectable for tests.
 // Optional images: pages of an annotated deck, each preceded by a text label such as "ink-p5" so the model can cite it.
 
-export const DEFAULT_MODEL = 'gemini-3.5-flash';
+export const DEFAULT_MODEL = 'gemini-3.6-flash';
 export const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-flash-latest'];
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
@@ -18,14 +18,12 @@ export function friendlyGeminiError(status, apiMessage = '') {
   if (status === 400 && /api key/i.test(m)) return '키가 올바르지 않아요. Google AI Studio에서 복사한 키 전체를 붙여넣었는지 확인해 주세요.';
   if (status === 413) return '보내는 내용이 너무 커요 (413). 필기 페이지 수를 줄이거나 "내 AI 채팅에 붙여넣기"를 이용해 주세요.';
   if (status === 400) {
-    if (m) console.warn('Gemini 400:', m);
     return '요청을 처리하지 못했어요 (400). 모델 이름이 맞는지 확인하거나 잠시 뒤 다시 시도해 주세요.';
   }
   if (status === 401 || status === 403) return '이 키로는 사용할 수 없어요 (권한 없음). 키가 비활성화되었거나 API가 꺼져 있을 수 있어요.';
   if (status === 404) return `모델을 찾지 못했어요 (404). 모델 이름을 확인해 주세요. 기본 모델은 ${DEFAULT_MODEL}이에요.`;
   if (status === 429) return '사용량 한도에 걸렸어요 (429). 잠시 뒤 다시 시도하거나 "내 AI 채팅에 붙여넣기"를 이용해 주세요.';
   if (status >= 500) return `Gemini 서버 오류 (${status}). 잠시 뒤 다시 시도해 주세요.`;
-  if (m) console.warn(`Gemini ${status}:`, m);
   return `Gemini 요청이 실패했어요 (${status}). 잠시 뒤 다시 시도하거나 “내 AI 채팅에 붙여넣기”를 써 주세요.`;
 }
 
@@ -39,10 +37,21 @@ export function buildParts(prompt, images = []) {
   return parts;
 }
 
-export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, prompt, images = [], fetchImpl = globalThis.fetch, signal }) {
+export function geminiEfforts(model) {
+  if (['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].includes(model)) return ['minimal','low','medium','high'];
+  if (model === 'gemini-3.8-flash') return ['low','medium','high'];
+  return [];
+}
+
+export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, effort = '', prompt, images = [], fetchImpl = globalThis.fetch, signal }) {
   if (!apiKey) throw new GeminiError('Gemini API 키를 먼저 넣어 주세요.', 0);
   const id = String(model || DEFAULT_MODEL).trim().replace(/^models\//, '');
   if (!/^[\w.\-]+$/.test(id)) throw new GeminiError('모델 이름에 쓸 수 없는 글자가 있어요.', 0);
+  const generationConfig = { responseMimeType: 'application/json' };
+  if (effort) {
+    if (!geminiEfforts(id).includes(effort)) throw new GeminiError('이 모델에서 사용할 수 없는 추론 수준이에요.', 0);
+    generationConfig.thinkingConfig = { thinkingLevel: effort.toUpperCase() };
+  }
   let res;
   try {
     res = await fetchImpl(`${ENDPOINT}${encodeURIComponent(id)}:generateContent`, {
@@ -50,8 +59,9 @@ export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, prompt
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: buildParts(prompt, images) }],
-        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+        generationConfig,
       }),
+      redirect: 'error', credentials: 'omit', cache: 'no-store',
       signal,
     });
   } catch (e) {
@@ -66,10 +76,12 @@ export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, prompt
   }
   if (!res.ok) throw new GeminiError(friendlyGeminiError(res.status, body?.error?.message), res.status);
   const cand = body?.candidates?.[0];
-  const text = (cand?.content?.parts || []).map((p) => p.text || '').join('');
+  if (cand?.finishReason && cand.finishReason !== 'STOP') {
+    throw new GeminiError(cand.finishReason === 'MAX_TOKENS' ? 'Gemini 응답이 중간에 끊겼어요. 범위를 줄여 다시 시도해 주세요.' : 'Gemini가 답변을 완성하지 못했어요. 입력을 확인해 주세요.', res.status);
+  }
+  const text = (cand?.content?.parts || []).filter(p => p?.thought !== true && typeof p?.text === 'string').map(p => p.text).join('');
   if (!text) {
     const reason = cand?.finishReason || body?.promptFeedback?.blockReason || '';
-    if (reason) console.warn('Gemini returned no text:', reason);
     throw new GeminiError(`Gemini가 내용을 돌려주지 않았어요 (${reason ? '답변이 막혔어요' : '빈 응답'}).`, res.status);
   }
   return text;
@@ -78,7 +90,7 @@ export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, prompt
 /** Saved model ids from old app versions (gemini-1.x / 2.x are retired for new users) fall back to the default. */
 export function currentModel(saved) {
   const v = String(saved || '').trim();
-  return !v || /^gemini-(1\.|2\.)/.test(v) ? DEFAULT_MODEL : v;
+  return !v || /^gemini-(1\.|2\.)/.test(v) || v === 'gemini-3.5-flash' ? DEFAULT_MODEL : v;
 }
 
 /** True when trying another model could help: model missing (404), server trouble (>=500) or timeout (-1). */

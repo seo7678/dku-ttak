@@ -23,4 +23,7 @@ export const idbAdapter = {
   get: (k) => run('readonly', (s) => s.get(k)),
   put: (k, v) => run('readwrite', (s) => s.put(v, k)),
   del: (k) => run('readwrite', (s) => s.delete(k)),
+  list: (prefix) => run('readonly', (s) => s.getAll(IDBKeyRange.bound(prefix, prefix+'\uffff'))),
+  clearThrough: (prefix, end) => run('readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix + end))),
+  clearPrefix: (prefix) => run('readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix+'\uffff'))),
 };

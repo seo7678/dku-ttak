@@ -35,13 +35,13 @@ test('site-integrity: every local src/href in index.html and every static import
 });
 
 test('site-integrity: external origins are exactly the allow-list', () => {
-  const ALLOW = ['generativelanguage.googleapis.com'];
+  const ALLOW = ['code.claude.com', 'developers.openai.com', 'generativelanguage.googleapis.com', 'seo7678.github.io'];
   const found = new Set();
   const scan = (text) => {
     for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) found.add(m[1].toLowerCase());
   };
   // Origins the page can load from: <script>/<link>/<img> tags and the CSP (plain <a href> navigation links are not loads).
-  for (const m of html.matchAll(/<(?:script|link|img|iframe|source)[^>]*>/gi)) scan(m[0]);
+  for (const m of html.matchAll(/<(?:script|link|img|iframe|source)\b[^>]*>/gi)) scan(m[0]);
   for (const m of html.matchAll(/<meta[^>]*Content-Security-Policy[^>]*>/gi)) scan(m[0]);
   // …and URL literals in js/ code (fetch, import, workers).
   const SPEC_OK = new Set(['www.w3.org']); // XML namespaces are identifiers, not network requests
