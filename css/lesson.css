@@ -1,0 +1,117 @@
+/* DKU blue (dankook.ac.kr primary #004A98) on white: one accent for the 진도선 and the single primary action. */
+:root { --accent:#004a98; --accent-press:#003a7a; --accent-tint:#e9f0f8; --accent-wash:#f5f8fc; }
+.topbar .topbar__inner { display:flex; justify-content:space-between; max-width:960px; padding-block:16px; }
+.topbar .brand__name { font-size:1.12rem; }
+.desk { width:min(100% - 40px,680px); margin:0 auto; padding:clamp(25px,6vh,76px) 0 28px; }
+#start { text-align:center; }
+#start-title { font-size:clamp(2.15rem,5.7vw,3.45rem); font-weight:800; line-height:1.17; letter-spacing:-.058em; }
+.cursor { display:inline-block; width:.072em; height:.93em; margin-left:.12em; background:var(--accent); vertical-align:-.065em; }
+.lead { margin:16px auto 30px; font-size:clamp(1rem,2vw,1.13rem); color:var(--muted); letter-spacing:-.025em; }
+.upload { display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; gap:12px; padding:clamp(26px,5vh,55px) 18px; border-radius:14px; border:1.5px dashed #a7b8ca; background:var(--accent-wash); }
+.upload:hover, .upload:focus-within, .upload.is-over { outline:2px solid var(--accent); border-color:transparent; }
+.upload strong { color:white; background:var(--accent); line-height:1.25; padding:14px 34px; border-radius:7px; font-size:1.08rem; font-weight:700; margin-top:6px; }
+.upload span { font-size:.94rem; color:var(--muted); }
+.desk .quiet, #privacy { margin:10px 0; font-size:.9rem; color:var(--muted); line-height:1.55; }
+#start .quiet { margin-top:20px; }
+#privacy { text-align:center; margin:24px 0 0; }
+#privacy summary, #adjust summary { cursor:pointer; font-weight:600; }
+#privacy[open] { text-align:left; border-top:1px solid var(--line); padding:18px 0; }
+#privacy[open] summary, #adjust[open] summary { margin-bottom:12px; }
+#lesson-title { font-size:1.38rem; letter-spacing:-.03em; }
+.file-line, .range-row, .pager { display:flex; align-items:center; gap:12px; justify-content:space-between; }
+.link-btn { flex-shrink:0; border:0; background:none; padding:6px 0; text-decoration:underline; text-underline-offset:4px; font:inherit; font-size:.9rem; color:var(--muted); cursor:pointer; }
+.paper { position:relative; display:grid; place-items:center; height:clamp(180px,34vh,350px); margin:20px 0; background:#f4f5f6; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+#preview-canvas { width:auto; height:auto; max-width:100%; max-height:clamp(178px,34vh - 2px,348px); box-shadow:0 1px 4px #0001; }
+#preview-label { position:absolute; right:6px; bottom:6px; background:#202020db; color:white; font-size:.78rem; padding:1px 8px; border-radius:5px; }
+.range-row { justify-content:flex-start; gap:10px; margin:12px 0 6px; }
+.range-row label { font-size:1.15rem; font-weight:700; flex:1; }
+.pager { gap:7px; font-variant-numeric:tabular-nums; }
+.range-row input[type=number] { width:4.2em; padding:6px 3px; text-align:center; font-size:1.06rem; font-weight:700; appearance:textfield; }
+.range-row input::-webkit-inner-spin-button { appearance:none; }
+.pager button, #pick-pages button { border:1px solid var(--line-2); background:white; color:var(--text); border-radius:6px; min-height:38px; cursor:pointer; font:inherit; }
+.pager button { width:38px; font-size:1.25rem; }
+.pager button:disabled { opacity:.42; cursor:default; }
+/* 진도선 — the slider thumb is a thin blue stop bar; the label above it names the last page and the selection state. */
+.stop { --p:0; position:relative; padding-top:30px; margin:4px 0 0; }
+.stop__label { position:absolute; top:2px; left:calc(var(--p) * 100%); transform:translateX(calc(var(--p) * -100%)); display:flex; gap:6px; align-items:baseline; white-space:nowrap; font-size:.9rem; line-height:1.4; pointer-events:none; }
+.stop__label b { color:var(--accent); font-weight:750; }
+.stop__label span { color:var(--muted); font-size:.84rem; font-variant-numeric:tabular-nums; }
+.stop[data-state=empty] .stop__label b { color:var(--muted); font-weight:600; }
+#progress-range { display:block; margin:0; width:100%; height:32px; cursor:pointer; background:transparent; -webkit-appearance:none; appearance:none; }
+#progress-range::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(90deg,var(--accent) calc(var(--p) * (100% - 16px) + 8px),#d9d9d9 0); }
+#progress-range::-moz-range-track { height:6px; border-radius:3px; background:linear-gradient(90deg,var(--accent) calc(var(--p) * (100% - 16px) + 8px),#d9d9d9 0); }
+#progress-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:16px; height:30px; margin-top:-12px; border:0; border-radius:2px; background:linear-gradient(90deg,transparent 6px,var(--accent) 6px 10px,transparent 10px); }
+#progress-range::-moz-range-thumb { width:16px; height:30px; border:0; border-radius:2px; background:linear-gradient(90deg,transparent 6px,var(--accent) 6px 10px,transparent 10px); }
+#progress-range:focus-visible { outline:3px solid #202020; outline-offset:4px; border-radius:4px; }
+#adjust { font-size:.91rem; margin:10px 0 15px; border-bottom:1px solid var(--line); padding-bottom:14px; }
+#pick-pages { display:grid; grid-template-columns:repeat(auto-fill,minmax(43px,1fr)); gap:6px; max-height:240px; overflow:auto; padding:4px; }
+#pick-pages button { position:relative; font-variant-numeric:tabular-nums; }
+#pick-pages button[aria-pressed=true] { background:var(--accent-tint); border-color:#b9cde6; color:var(--accent); font-weight:700; }
+#pick-pages button[data-last] { background:var(--accent); border-color:var(--accent); color:#fff; }
+#pick-pages button[data-last]::after { content:''; position:absolute; right:-5px; top:-3px; bottom:-3px; width:3px; border-radius:1.5px; background:var(--accent); }
+#pick-pages { padding:4px 8px 4px 4px; }
+.selection { font-size:.96rem; font-weight:650; }
+#api-run, #download { width:100%; min-height:54px; font-size:1.08rem; border-radius:7px; font-weight:700; }
+#api-scope, #busy, #result { text-align:center; }
+#busy, #result { padding:clamp(24px,8vh,84px) 0; }
+#result h2 { margin-bottom:8px; }
+.lead strong { color:var(--accent); font-weight:650; }
+#result-scope { margin:18px 0 24px; white-space:pre-line; text-wrap:balance; line-height:1.7; }
+#meter { width:100%; height:12px; accent-color:var(--accent); margin-bottom:18px; }
+#error { padding:12px; background:#fff1ed; color:#85240d; font-size:.96rem; margin-top:18px; border-radius:6px; }
+.result-line { position:relative; height:6px; max-width:280px; margin:14px auto 0; border-radius:3px; background:#d9d9d9; }
+.result-line i { position:absolute; inset:0 auto 0 0; width:calc(var(--p,1) * 100%); border-radius:3px 0 0 3px; background:var(--accent); }
+.result-line i::after { content:''; position:absolute; right:-2px; top:-8px; bottom:-8px; width:3px; border-radius:1.5px; background:var(--accent); }
+.ready-icon { font-size:2rem; width:56px; margin:0 auto 20px; line-height:56px; background:var(--accent-tint); border-radius:50%; color:var(--accent); }
+@media(max-width:540px) {
+  .desk { width:calc(100% - 32px); padding-top:24px; }
+  #start { padding-top:30px; }
+  .topbar .topbar__inner { padding-block:12px; }
+  .range-row { flex-wrap:wrap; gap:8px; }
+  .range-row label[for=last-page] { flex:1 0 100%; }
+  .range-row .pager { flex:1; max-width:230px; }
+  #all-pages { margin-left:auto; padding:6px; }
+  .paper { height:clamp(155px,25vh,245px); margin:14px 0; }
+  #preview-canvas { max-height:clamp(153px,25vh - 2px,243px); }
+  #lesson-title { font-size:1.13rem; }
+  .desk .quiet { font-size:.86rem; }
+  .lead { max-width:19em; text-wrap:balance; }
+  .upload span { max-width:19em; text-wrap:balance; }
+  #start .quiet, #download-info { text-wrap:balance; }
+}
+/* AI 연결: 기본 화면은 로그인 버튼이나 키 입력 하나, 나머지는 닫힌 칸 */
+#ai-settings { width:min(460px,94vw); }
+#ai-settings header { margin-bottom:6px; }
+#ai-settings #ai-intro, #ai-settings #ai-public { margin:0 0 16px; color:var(--muted); }
+#ai-settings #ai-choices { margin:0 0 18px; }
+/* Balanced row for however many choices are available (3 -> one row of 3, not 2+1). */
+#ai-settings #ai-choices.seg { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+#ai-settings .seg__btn.is-on, #ai-settings .seg__btn[aria-selected='true'] { background:var(--accent-tint); border-color:var(--accent); color:var(--accent); }
+/* Model/status text only inside the opened details, never on the first view. */
+#ai-settings .ai-done .ai-badge { display:none; }
+#ai-settings #gemini-selected { display:none; }
+#ai-settings #ai-options[open] #gemini-selected { display:inline; }
+#ai-settings .ai-key-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:7px; }
+#ai-settings .ai-key-head label { font-weight:650; }
+#ai-settings .ai-key-head .api-open { margin:0; font-size:.88rem; }
+#ai-settings .ai-pane > .hint { margin:4px 0 0; color:var(--muted); }
+#ai-settings .check { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:.86rem; color:var(--muted); }
+#settings-cli #cli-status { margin:0 0 12px; }
+#settings-cli #cli-signin, #project-login.btn--primary { width:100%; min-height:48px; font-size:1rem; font-weight:700; }
+#settings-cli #cli-status-check { margin-bottom:4px; }
+#google-project { margin-bottom:14px; }
+#google-project #project-status:empty { display:none; }
+#google-project #project-status { margin:8px 0 0; font-size:.9rem; font-weight:600; }
+#ai-settings .ai-done { display:grid; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); }
+#ai-settings #ai-return { width:100%; min-height:48px; font-size:1rem; font-weight:700; color:#fff; }
+#ai-settings .ai-badge { margin:0; text-align:center; font-size:.84rem; color:var(--muted); overflow-wrap:anywhere; }
+#ai-settings .ai-badge:empty { display:none; }
+#ai-settings #ai-options { margin-top:14px; }
+#ai-settings #ai-options summary { color:var(--muted); font-weight:600; font-size:.88rem; }
+#ai-settings #ai-options .ai-checks { margin-top:14px; }
+#ai-settings #ai-test-result:empty { display:none; }
+#ai-settings #ai-test-result { margin:8px 0 0; font-size:.88rem; }
+#ai-settings #ai-test-result[data-state='success'] { color:var(--accent); }
+@media(max-width:360px) {
+  #start-title { font-size:1.95rem; }
+}

@@ -19,7 +19,7 @@ export function loadPdfjs() {
 }
 
 /** Open a PDF File with pdf.js. Fails loudly (instead of hanging) if the worker cannot start. */
-async function openDoc(file) {
+export async function openDoc(file) {
   const lib = await loadPdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
   const task = lib.getDocument({
@@ -41,7 +41,7 @@ async function openDoc(file) {
 }
 
 /** Render one page onto a white canvas `width` px wide (height from the page ratio, or forced to `height`). */
-async function renderPage(page, width, height) {
+async function renderPage(page, width, height, signal) {
   const base = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: width / base.width });
   const c = document.createElement('canvas');
@@ -50,7 +50,11 @@ async function renderPage(page, width, height) {
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  signal?.throwIfAborted();
+  const task=page.render({ canvasContext: ctx, viewport: vp });
+  const stop=()=>task.cancel();
+  signal?.addEventListener('abort',stop,{once:true});
+  try {await task.promise;} finally {signal?.removeEventListener('abort',stop);}
   if (!height || height === c.height) return c;
   // Annotated exports sometimes have a slightly different page box: resample to the clean page's size.
   const out = document.createElement('canvas');
@@ -91,15 +95,17 @@ export async function renderGrayPages(file, { width = 320, sizes = null, onProgr
 }
 
 /** JPEG (base64, no data: prefix) of selected 1-based pages, `width` px wide — sent to Gemini as images. */
-export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, onProgress } = {}) {
+export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, onProgress, signal } = {}) {
   const doc = await openDoc(file);
   const out = [];
   try {
     const want = pageNumbers.filter((p) => p >= 1 && p <= doc.numPages);
     for (const [k, p] of want.entries()) {
       const page = await doc.getPage(p);
-      const c = await renderPage(page, width, null);
+      signal?.throwIfAborted();
+      const c = await renderPage(page, width, null, signal);
       out.push({ page: p, mimeType: 'image/jpeg', data: c.toDataURL('image/jpeg', quality).split(',')[1] });
+      c.width=c.height=1;
       page.cleanup();
       onProgress?.(k + 1, want.length);
     }
@@ -110,10 +116,12 @@ export async function renderJpegPages(file, pageNumbers, { width = 1024, quality
 }
 
 /** Extract per-page text. Items on the same line are joined without inserting spaces inside Korean words. */
-export async function extractPdfPages(file, onProgress) {
+export async function extractPdfPages(file, onProgress, { marks, signal } = {}) {
   const doc = await openDoc(file);
   const pages = [];
+  try {
   for (let i = 1; i <= doc.numPages; i++) {
+    signal?.throwIfAborted();
     const page = await doc.getPage(i);
     const tc = await page.getTextContent();
     let out = '';
@@ -137,11 +145,32 @@ export async function extractPdfPages(file, onProgress) {
       }
     }
     pages.push(out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim());
+    if (marks) {
+      try { marks.push(await pageMark(page)); } catch { marks.push(''); }
+    }
     onProgress?.(i, doc.numPages);
     page.cleanup();
   }
-  await doc.destroy();
   return pages;
+  } finally { await doc.destroy(); }
+}
+
+// Native annotations are useful evidence. Flattened paths are only a weak hint:
+// a diagram can have many curves too. Neither establishes attendance or authorship.
+async function pageMark(page) {
+  const annotations = await page.getAnnotations({ intent: 'display' });
+  if (annotations.some(a => ['Ink', 'Highlight', 'Underline', 'FreeText'].includes(a.subtype))) return 'annotation';
+  const { OPS } = await loadPdfjs();
+  const { fnArray, argsArray } = await page.getOperatorList();
+  let strokes = 0, curves = 0;
+  for (let j = 0; j < fnArray.length; j++) {
+    if (fnArray[j] !== OPS.constructPath || ![OPS.stroke, OPS.closeStroke].includes(fnArray[j + 1])) continue;
+    const path = argsArray[j]?.[0];
+    if (!path?.length || path.length < 3) continue;
+    strokes++;
+    if (path.length >= 8) curves++;
+  }
+  return strokes >= 5 && curves >= 3 ? 'paths' : '';
 }
 
 let qrPromise;

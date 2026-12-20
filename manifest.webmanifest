@@ -2,7 +2,7 @@
   "id": "./",
   "name": "딱 거기까지",
   "short_name": "딱 거기까지",
-  "description": "오늘 배운 범위의 복습 노트와 떠올리기 퀴즈",
+  "description": "원본과 필기는 그대로, 오늘 배운 쪽까지 한 권의 PDF 해설지로.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -15,10 +15,5 @@
     { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "launch_handler": { "client_mode": "focus-existing" },
-  "file_handlers": [{ "action": "./", "accept": { "application/pdf": [".pdf"] } }],
-  "shortcuts": [
-    {"name":"복습 노트 만들기", "url":"./#/make"},
-    {"name":"이어서 복습", "url":"./#/guide"},
-    {"name":"떠올리기 퀴즈", "url":"./#/quiz"}
-  ]
+  "file_handlers": [{ "action": "./", "accept": { "application/pdf": [".pdf"] } }]
 }

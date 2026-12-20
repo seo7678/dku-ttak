@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'" />
   <meta name="referrer" content="no-referrer" />
-  <title>딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트</title>
-  <meta name="description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만들어요. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시해요." />
+  <title>딱 거기까지 — 오늘 배운 데까지, 한 권의 해설지</title>
+  <meta name="description" content="교안 PDF 한 개로 배운 범위만 골라요. 원본과 손필기, 쪽별 핵심해설과 필기 공간, 부록의 보충 설명과 연습문제·풀이까지 한 권에 담아요." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="딱 거기까지 — 오늘 배운 데까지만 만드는 AI 복습 노트" />
-  <meta property="og:description" content="강의교안과 내 필기로, 오늘 수업이 끝난 쪽까지만 AI 복습 노트와 떠올리기 퀴즈를 만들어요. 문장마다 교안·필기·AI 보충 중 어디서 왔는지 표시해요." />
+  <meta property="og:title" content="딱 거기까지 — 오늘 배운 데까지, 한 권의 해설지" />
+  <meta property="og:description" content="필기한 PDF도 깨끗한 교안도 그대로. 배운 범위에만 해설과 손풀이 공간을 붙여 PDF로 받아요." />
   <meta property="og:url" content="https://seo7678.github.io/dku-ttak/" />
   <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
@@ -18,8 +18,9 @@
   <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/extras.css" />
   <link rel="stylesheet" href="css/study.css" />
+  <script defer src="vendor/jspdf/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3"></script>
   <script type="module" src="js/app.js"></script>
-  <script type="module" src="js/extras/boot.js"></script>
+  <link rel="stylesheet" href="css/lesson.css" />
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -30,594 +31,119 @@
         <span class="brand__mark" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
         <span class="brand__name">딱 거기까지</span>
       </a>
-      <nav class="nav" aria-label="주요 메뉴">
-        <a href="#/make" data-nav="make">만들기</a>
-        <a href="#/guide" data-nav="guide">복습 노트</a>
-        <a href="#/quiz" data-nav="quiz">퀴즈</a>
-        <a href="#/survey" data-nav="survey">후기</a>
-        <a href="#/about" data-nav="about">소개</a>
-      </nav>
-      <button class="btn btn--small ai-open" type="button" data-ai-open aria-haspopup="dialog">AI 설정</button>
-      <button class="btn btn--icon present-btn" type="button" id="present-open" aria-label="휴대폰으로 열기 — QR 코드 크게 보기" title="휴대폰으로 열기 (QR)">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        <span class="present-btn__label">휴대폰으로 열기</span>
-      </button>
+      <button class="btn btn--small ai-open" type="button" id="connect" data-ai-open aria-haspopup="dialog">AI 연결</button>
     </div>
   </header>
-
-  <main id="main" tabindex="-1">
-    <div id="x-banner" hidden></div>
-    <div id="incoming-pdf" class="study-row" hidden></div>
-    <!-- ============ HOME ============ -->
-    <section class="view view--home" data-view="home" aria-labelledby="home-title">
-      <div class="hero">
-        <div class="hero__copy">
-          <h1 id="home-title" class="hero__title">오늘 수업,<br /><span class="redline">딱 거기까지</span>만.</h1>
-          <p class="hero__lead">교안 PDF를 AI에게 요약해 달라고 하면, 아직 안 배운 쪽까지 설명이 붙고 수업 시간에 들은 설명은 빠져요. 이 앱은 <strong>오늘 수업이 끝난 쪽까지만</strong>, 교안과 내 필기를 함께 써서 AI 복습 노트를 만들어요. 문장마다 <span class="tag tag--slide">교안</span> <span class="tag tag--note">필기</span> <span class="tag tag--ai">AI 보충</span> 중 어디서 왔는지 표시해요.</p>
-          <div class="hero__cta">
-            <button class="btn btn--primary btn--lg" type="button" data-action="demo-start">예시 수업으로 30초 체험</button>
-            <a class="btn btn--ghost btn--lg" href="#/make">내 수업으로 만들기</a>
-          </div>
-          <div id="resume-study" class="study-row" hidden></div>
-          <div class="study-row"><details id="lesson-archive"><summary>내 수업 · 이전 노트</summary><div id="lesson-list"></div></details><button id="install-study" class="btn btn--small" type="button" hidden>웹앱 설치</button></div>
-          <p class="hero__note">진도선은 브라우저에서 찾아요. 사진 옮기기, AI 노트 만들기, 질문을 직접 요청할 때만 선택한 자료가 해당 AI로 가요.</p>
-        </div>
-        <figure class="hero__visual" aria-label="예시: 12쪽짜리 교안 중 8쪽에서 수업이 끝남">
-          <div class="mini-strip" id="hero-strip"></div>
-          <figcaption>예시 · 교안 12쪽 중 <b>8쪽</b>에서 수업이 끝난 날. 복습 노트는 1–8쪽만 만들고, 9–12쪽은 제목만 “다음 수업 예고”로 보여 줘요.</figcaption>
-          <ul class="legend" aria-label="그림 읽는 법">
-            <li><i class="sw sw--line"></i>진도선 = 오늘 수업이 끝난 쪽</li>
-            <li><i class="sw sw--ink"></i>필기가 있는 쪽</li>
-            <li><i class="sw sw--light"></i>필기가 짧게 있는 쪽 (배운 쪽으로 셈)</li>
-            <li><i class="sw sw--none"></i>필기가 없는 쪽</li>
-            <li><i class="sw sw--em"></i>중요·시험 같은 강조 필기</li>
-          </ul>
-        </figure>
-      </div>
-
-      <div class="band">
-        <h2 class="band__title">이럴 때 써요</h2>
-        <ol class="reasons">
-          <li>
-            <p class="reason__text">교안 41쪽 중 33쪽까지 나가고 “나머지는 다음 시간에” 하고 끝난 날. 교안 PDF를 통째로 AI에게 요약시키면 아직 안 배운 34–41쪽까지 설명이 붙어서, 어디까지가 배운 범위인지 다시 골라내야 해요.</p>
-            <p class="reason__then">→ 필기가 있는 마지막 쪽으로 <b>진도선</b>(오늘 수업이 끝난 쪽)을 찾고, 거기까지만 노트를 만들어요.</p>
-          </li>
-          <li>
-            <p class="reason__text">교수님이 “이건 시험에 나와요” 하신 말, 칠판에 푸신 예제는 교안 PDF에 없어요. 내 필기나 교수님 판서에만 남아 있어서, 교안만 넣은 AI 요약에는 빠져요.</p>
-            <p class="reason__then">→ <b>교안과 내 필기</b>를 쪽마다 짝지어 함께 넣고, 필기에서 온 문장은 <b>필기</b>로 표시해요.</p>
-          </li>
-          <li>
-            <p class="reason__text">시험 전에 몇 주치를 몰아서 복습하는데, 주차마다 수업이 어디서 끝났는지 기억나지 않을 때.</p>
-            <p class="reason__then">→ 과목별로 주차마다 끝난 쪽을 이 브라우저에 기억해 두고, 다음 주차는 거기서 이어서 만들어요.</p>
-          </li>
-        </ol>
-        <p class="maker">기계공학과 학생이 이번 학기 5과목 40개 단원을 이렇게 복습하다가 만들었어요.</p>
-      </div>
-
-      <div class="band">
-        <h2 class="band__title">이렇게 동작해요</h2>
-        <ol class="steps">
-          <li><b>넣기.</b>플렉슬에서 필기한 PDF 한 개로 시작하거나, 수업용 교안과 필기본을 나란히 넣어 비교해요. 타이핑 필기와 교수님 판서본도 쓸 수 있어요. 종이 노트는 사진을 골라 Gemini로 옮긴 다음 글씨와 수식을 확인하고 추가하세요.</li>
-          <li><b>진도 확인.</b>앱이 쪽마다 필기가 있는지 보고, 필기가 있는 마지막 쪽을 진도선으로 제안해요. 이 단계는 AI를 쓰지 않고 정해진 규칙으로 계산해요. 틀리면 선을 끌어서 옮기면 돼요.</li>
-          <li><b>복습 노트 · 퀴즈.</b>여기서 바로 노트를 만들고, 막히면 <strong>여기서 질문</strong>으로 그 쪽의 그림을 잘라 물어보세요. Gemini는 글과 그림을, PC 로컬판의 DeepSeek·Codex·Claude는 글을 받아요. <strong>떠올리기 퀴즈</strong>는 정답을 보기 전에 내 답부터 써요.</li>
-        </ol>
-        <div id="x-review-home" hidden></div>
-      </div>
-
-      <div class="band">
-        <h2 class="band__title">그 밖에</h2>
-        <p class="prose-band">복습 노트의 문장마다 <b>출처 표시</b>(교안 · 필기 · AI 보충)가 붙어요. <b>AI 보충</b>은 교안·필기에 없는데 AI가 덧붙인 설명이라, 교재로 확인하세요. AI가 “필기”라고 표시한 문장도 앱이 내 필기와 다시 맞춰 보고, 필기에 근거가 없으면 AI 보충으로 바꿔 표시해요. 퀴즈에서 틀린 문제는 끝에 다시 나와요.</p>
-        <p class="prose-band"><b>검증 성적표</b> — 복습 노트마다 진도선 안 쪽을 다 정리했는지, 문장 몇 %가 교안·필기에 근거가 있는지를 AI 없이 규칙으로 세어 보여 줘요. 예시 노트에서 「일부러 틀린 AI 답안 넣어 보기」를 누르면 규칙이 무엇을 잡는지 바로 볼 수 있어요.</p>
-        <p class="prose-band"><b>AI 없이 정리하기</b> — AI 계정이 없어도 진도선 안의 교안 문장과 내 필기를 쪽별로 묶고 빈칸 퀴즈를 만들어요. 새로 지어낸 문장은 없어요.</p>
-        <p class="prose-band"><b>쌓아 두고 다시 보기</b> — 퀴즈 문제가 주차별로 쌓여서, 틀린 문제는 내일, 맞힌 문제는 3일 → 1주 → 2주 → 한 달 뒤에 다시 나와요. 「시험 범위 모으기」로 배운 범위 안 문제만 틀린 것부터 풀어요.</p>
-        <p class="prose-band"><b>인터넷이 끊겨도</b> — 한 번 열어 두면 진도선 찾기, AI 없이 정리, 퀴즈가 오프라인에서도 돼요. 새로고침해도 하던 작업을 이어서 할 수 있고(이 브라우저에 7일만 보관), 화면 아래에 다른 서버로 간 요청 수가 표시돼요.</p>
-      </div>
+  <main id="main" class="desk" tabindex="-1">
+    <section id="start" aria-labelledby="start-title">
+      <h1 id="start-title">오늘 배운 데까지<span class="cursor" aria-hidden="true"></span><br />한 권의 해설지로</h1>
+      <p class="lead">교안과 손필기는 그대로, 쪽마다 핵심해설과 필기 공간을 더해요.<br /><strong>부록엔 보충 설명과 연습문제, 풀이까지.</strong></p>
+      <label class="upload" id="drop" for="pdf-file">
+        <input id="pdf-file" class="sr-only" type="file" accept="application/pdf,.pdf" />
+        <svg viewBox="0 0 56 60" width="52" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M12 3h21l11 11v15M12 3a4 4 0 0 0-4 4v44a4 4 0 0 0 4 4h15M33 3v12h11M17 25h17M17 34h10"/><path d="M40 56V34m-9 9 9-9 9 9" stroke="#004a98"/>
+        </svg>
+        <strong>교안 PDF 선택</strong>
+        <span>필기한 PDF도, 필기 없는 교안도 한 파일이면 돼요.</span>
+      </label>
+      <p class="quiet">파일은 이 기기에서 읽고, 만들기를 누를 때만 선택한 쪽을 AI에 보내요.</p>
     </section>
-
-    <!-- ============ MAKE ============ -->
-    <section class="view view--make" data-view="make" aria-labelledby="make-title" hidden>
-      <div id="x-resume" hidden></div>
-      <div class="view__head">
-        <h1 id="make-title" class="view__title">복습 노트 만들기</h1>
-        <ol class="stepper" aria-label="진행 단계">
-          <li data-step="1" class="is-current"><span>1</span>넣기</li>
-          <li data-step="2"><span>2</span>진도 확인</li>
-          <li data-step="3"><span>3</span>노트 만들기</li>
-        </ol>
-      </div>
-
-      <!-- STEP 1 -->
-      <form class="panel" id="step-input" novalidate>
-        <h2 class="panel__title"><span class="panel__no">1</span>교안과 내 필기 넣기</h2>
-
-        <div class="consent" id="consent-make">
-          <b>먼저 읽어 주세요</b>
-          <ul>
-            <li>교안은 수강생 개인 학습용으로만 쓰고, 복습 노트·교안을 다른 사람과 공유하지 마세요.</li>
-            <li>교안과 필기는 이 브라우저에서 비교해요. 이 사이트로 업로드하지 않아요.</li>
-            <li>마지막 PDF 입력과 노트에서 볼 PDF 사본은 이 브라우저에 각각 7일간 임시 저장해요. 만료된 사본은 다음 실행 때 지워요.</li>
-            <li>AI로 만들면 진도선 안쪽의 글과 선택한 그림, 질문하면 그 쪽의 글·직전 문답·질문과 직접 첨부한 그림이 전송돼요. 사진 옮기기는 고른 사진 한 장만 보내요.</li>
-            <li>만든 노트와 질문·퀴즈는 이 브라우저에 남아요. 연결한 폴더의 파일은 변경하지 않아요.</li>
-          </ul>
+    <section id="lesson" hidden aria-labelledby="lesson-title">
+      <div class="file-line"><h1 id="lesson-title">교안 읽는 중</h1><button id="replace" class="link-btn" type="button">파일 바꾸기</button></div>
+      <div id="range-panel" hidden>
+        <div class="paper" id="preview"><canvas id="preview-canvas" role="img" aria-label="교안 원본 미리보기"></canvas><span id="preview-label"></span></div>
+        <div class="range-row">
+          <label for="last-page">어디까지 배웠나요?</label>
+          <div class="pager"><button id="back" type="button" aria-label="한 쪽 앞">−</button><input id="last-page" type="number" min="1" inputmode="numeric" placeholder="끝" /><span id="total"></span><button id="forward" type="button" aria-label="한 쪽 뒤">+</button></div>
+          <button type="button" class="link-btn" id="all-pages">전체</button>
         </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label for="course">과목명</label>
-            <input id="course" name="course" type="text" autocomplete="off" list="course-list" placeholder="예: 공학수치해석" required />
-            <datalist id="course-list"></datalist>
-          </div>
-          <div class="field field--narrow">
-            <label for="week">주차</label>
-            <input id="week" name="week" type="number" inputmode="numeric" min="1" max="20" value="1" required />
-          </div>
-        </div>
-
-        <div class="carry" id="carry" hidden role="status" aria-live="polite"></div>
-        <details id="my-source" class="no-print">
-          <summary>내 폴더에서 교안과 필기본 고르기</summary>
-          <p class="hint">PC나 데스크톱용 Drive의 폴더에서 PDF를 골라 아래에 넣어요. 원본은 바꾸지 않아요.</p>
-          <div class="study-row"><button class="btn btn--small" id="folder-pick" type="button">폴더 연결</button><button class="btn btn--small" id="forget-folder" type="button" hidden>연결 해제</button></div>
-          <input type="file" id="folder-input" webkitdirectory multiple hidden />
-          <p class="hint" role="status" id="source-status"></p><div id="source-files"></div>
+        <div class="stop" id="stop"><output class="stop__label" id="stop-label" for="progress-range" aria-hidden="true"><b id="stop-last"></b><span id="stop-count"></span></output><input type="range" id="progress-range" min="0" max="1" value="0" aria-label="수업이 끝난 쪽" /></div>
+        <p class="quiet" id="suggestion"></p>
+        <details id="adjust"><summary>건너뛴 쪽이나 따로 배운 쪽이 있나요?</summary>
+          <div class="range-row"><label for="first-page">시작 쪽</label><input id="first-page" type="number" min="1" value="1" inputmode="numeric" /><button type="button" class="link-btn" id="reset-range">처음 제안으로</button></div>
+          <p class="quiet">파란색 쪽만 사용해요. 번호를 눌러 한 쪽씩 빼거나 넣으세요.</p>
+          <div id="pick-pages" role="group" aria-label="해설할 쪽 선택"></div>
         </details>
-
-        <fieldset class="field">
-          <legend>① 강의교안 <span class="req">필수</span></legend>
-          <p class="hint hint--top">교안과 필기본을 비교하려면 여기에 깨끗한 교안을 넣으세요. 필기한 PDF만 있다면 그 파일을 넣고 수업이 끝난 쪽을 직접 고르면 돼요.</p>
-          <div class="seg" role="tablist" aria-label="교안 넣는 방법">
-            <button type="button" role="tab" class="seg__btn is-on" aria-selected="true" aria-controls="slides-pdf" id="tab-pdf" data-slides-mode="pdf">PDF 올리기</button>
-            <button type="button" role="tab" class="seg__btn" aria-selected="false" aria-controls="slides-text-wrap" id="tab-text" data-slides-mode="text">텍스트 붙여넣기</button>
-          </div>
-          <div id="slides-pdf" role="tabpanel" aria-labelledby="tab-pdf">
-            <label class="drop" for="pdf-file">
-              <input id="pdf-file" type="file" accept="application/pdf,.pdf" />
-              <span class="drop__icon" aria-hidden="true">PDF</span>
-              <span class="drop__text"><b>교안 PDF 선택</b> 또는 여기로 끌어다 놓기<br /><small>쪽마다 글자를 브라우저에서 읽어요 (그림 속 글자는 못 읽어요)</small></span>
-            </label>
-            <p class="hint" id="pdf-status" aria-live="polite"></p>
-            <label class="check" id="single-mode"><input id="single-ink" type="checkbox" /> 필기가 들어 있는 PDF 한 개로 공부할게요</label>
-            <p class="hint" id="single-hint" hidden>필기본을 따로 넣지 않아도 돼요. Gemini로 만들 때 진도선 안쪽 그림이 선택되며 보내기 전에 쪽마다 바꿀 수 있어요.</p>
-          </div>
-          <div id="slides-text-wrap" role="tabpanel" aria-labelledby="tab-text" hidden>
-            <label class="sr-only" for="slides-text">교안 텍스트</label>
-            <textarea id="slides-text" rows="8" placeholder="--- 1 ---&#10;3장 비선형 방정식의 근&#10;• 오늘의 목표 …&#10;--- 2 ---&#10;왜 근 찾기가 필요한가 …"></textarea>
-            <p class="hint">쪽 구분: <code>--- 3 ---</code>, <code>[3]</code>, <code>슬라이드 3</code> 같은 줄, 또는 빈 줄 두 개.</p>
-          </div>
-        </fieldset>
-
-        <fieldset class="field notes-field">
-          <legend>② 필기 <span class="opt">PDF 한 개만 있으면 건너뛰어도 돼요</span></legend>
-
-          <div class="note-src">
-            <h3 class="note-src__title"><span class="note-src__no">a</span>필기한 교안 PDF</h3>
-            <p class="hint hint--top">플렉슬·굿노트·노타빌리티·삼성노트 등에서 <b>같은 교안</b>에 필기한 뒤 PDF로 내보낸 파일이에요. 깨끗한 교안과 쪽마다 비교해서 필기가 있는 쪽을 찾아요.</p>
-            <div class="ink-kind" role="radiogroup" aria-label="이 PDF의 필기는 누구 것인가요">
-              <span class="ink-kind__q">이 필기는</span>
-              <label class="check"><input type="radio" name="ink-kind" value="mine" checked /> 내 필기</label>
-              <label class="check"><input type="radio" name="ink-kind" value="pan" /> <span>교수님 판서본 <small>(수업 뒤 교수님이 올려 주신 필기 포함 교안)</small></span></label>
-            </div>
-            <p class="hint">교수님이 판서본을 올려 주시는 수업이면 그 PDF를 넣으세요 — 판서가 있는 쪽이 실제로 수업한 쪽이에요.</p>
-            <label class="drop drop--ink" for="ink-file">
-              <input id="ink-file" type="file" accept="application/pdf,.pdf" />
-              <span class="drop__icon drop__icon--ink" aria-hidden="true">필기</span>
-              <span class="drop__text"><b>필기한 교안 PDF 선택</b> 또는 끌어다 놓기<br /><small>교안 ①도 PDF로 올려야 비교할 수 있어요</small></span>
-            </label>
-            <p class="hint" id="ink-status" aria-live="polite"></p>
-            <button type="button" class="btn btn--small" id="remove-ink" hidden>비교용 필기본 빼기</button>
-          </div>
-
-          <div class="note-src">
-            <div class="field__row">
-              <h3 class="note-src__title"><span class="note-src__no">b</span><label for="notes">타이핑 필기</label></h3>
-              <label class="btn btn--small btn--ghost file-btn" for="notes-file">파일 열기 (.txt .md)<input id="notes-file" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" /></label>
-            </div>
-            <textarea id="notes" rows="9" placeholder="p.3&#10;중간값 정리: 부호 바뀌면 구간 안에 근 ★중요&#10;p.4&#10;xr = (xl + xu) / 2"></textarea>
-            <p class="hint">쪽 번호를 달면 그 아래 줄이 그 쪽 필기가 돼요: <code>p.12</code> <code>12쪽</code> <code>[12]</code> <code>#12</code> <code>12p</code>. 번호가 없는 줄은 내용으로 맞는 쪽을 찾아요. ★ · ! · 중요 · 시험 · 외워 · 헷갈 · 기출 표시는 강조로 잡아요.</p>
-            <p class="hint" id="notes-status" aria-live="polite"></p>
-          </div>
-
-          <div class="note-src">
-            <h3 class="note-src__title"><span class="note-src__no">c</span>손필기 사진 · 종이 노트</h3>
-            <div id="photo-note">
-              <p class="hint">사진 한 장을 골라 Gemini로 옮기고, 읽은 글을 확인한 다음에 필기에 추가하세요. 교안과 기존 필기는 보내지 않아요.</p>
-              <div class="study-row"><label for="photo-input" class="btn btn--small file-btn">사진 선택<input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" /></label><button type="button" class="btn btn--small" id="photo-read" disabled>Gemini로 옮기기</button><button type="button" class="btn btn--small" id="photo-clear" hidden>취소</button></div>
-              <img id="photo-preview" alt="옮길 손필기 사진" hidden />
-              <p class="hint" id="photo-status" role="status"></p>
-              <div id="photo-result" hidden><label for="photo-text">인식한 필기 · 쪽 번호와 수식을 확인해 주세요</label><textarea id="photo-text" rows="4"></textarea><button class="btn btn--small" type="button" id="photo-add">타이핑 필기에 추가</button></div>
-            </div>
-            <details class="howto">
-              <summary>다른 채팅에서 옮겨 오기</summary>
-              <ol>
-                <li>아래 <b>“필기 옮겨 적기” 프롬프트</b>를 복사해요.</li>
-                <li>내가 쓰는 AI 채팅(ChatGPT · Gemini · Claude)에 붙여넣고, 필기 사진이나 필기한 교안 페이지를 첨부해 보내요.</li>
-                <li>AI가 <code>p.3</code>처럼 쪽 번호를 달아 옮겨 적은 글을 위 <b>b. 타이핑 필기</b> 칸에 붙여넣고, 틀린 글자는 고쳐요.</li>
-              </ol>
-              <div class="actions actions--tight">
-                <button class="btn btn--small" type="button" id="copy-transcribe">“필기 옮겨 적기” 프롬프트 복사</button>
-                <a class="btn btn--small btn--ghost" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>
-                <a class="btn btn--small btn--ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a>
-                <a class="btn btn--small btn--ghost" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>
-              </div>
-              <p class="small">사진은 내가 고른 AI 서비스로만 가고, 이 사이트로는 오지 않아요. Gemini API 키로 만들 때는 필기한 교안 PDF(a)의 손글씨를 Gemini가 직접 읽어요.</p>
-            </details>
-          </div>
-        </fieldset>
-
-        <div class="actions">
-          <button class="btn btn--primary" type="submit" id="analyze-btn">진도 찾기</button>
-          <button class="btn btn--ghost" type="button" data-action="demo-fill">예시 수업 채우기</button>
-          <span class="actions__aside">예시 파일: <a href="samples/sample-slides.pdf" download>교안 PDF</a> · <a href="samples/sample-slides-notes.pdf" download>필기한 교안 PDF</a> · <a href="samples/sample-notes.txt" download>타이핑 필기 TXT</a></span>
-        </div>
-        <div class="error err-summary" id="input-error" role="alert" tabindex="-1" hidden></div>
-      </form>
-
-      <!-- STEP 2 -->
-      <section class="panel" id="step-coverage" hidden aria-labelledby="cov-title">
-        <h2 class="panel__title" id="cov-title"><span class="panel__no">2</span>오늘 수업 어디까지 나갔나요? <span class="pill pill--det" title="쪽마다 필기가 있는지 세는 계산이라 같은 입력이면 늘 같은 결과가 나와요">AI 안 씀 · 정해진 규칙으로 계산</span></h2>
-        <p class="hint hint--top"><b>진도선</b> = 오늘 수업이 끝난 쪽이에요. 시험 전에 몰아서 할 때는 그 주차 수업이 끝난 쪽으로 맞추세요.</p>
-        <div class="cov-summary" id="cov-summary"></div>
-        <div class="strip-wrap">
-          <div class="strip" id="strip" aria-hidden="true"></div>
-          <div class="strip-ctrl">
-            <label for="progress-range">진도선 <output id="progress-out" for="progress-range"></output></label>
-            <button class="btn btn--small btn--ghost" type="button" id="progress-back">◀ 1쪽 앞</button>
-            <input id="progress-range" type="range" min="0" max="12" step="1" value="0" />
-            <button class="btn btn--small btn--ghost" type="button" id="progress-fwd">1쪽 뒤 ▶</button>
-            <button class="btn btn--small btn--ghost" type="button" id="progress-reset" hidden>제안대로 되돌리기</button>
-          </div>
-          <ul class="legend" aria-label="범례">
-            <li><i class="sw sw--ink"></i>필기 있음</li>
-            <li><i class="sw sw--light"></i>필기 조금 = 필기가 짧게 있는 쪽 (배운 쪽으로 셈)</li>
-            <li><i class="sw sw--none"></i>필기 없음</li>
-            <li><i class="sw sw--em"></i>중요·시험 같은 강조 필기</li>
-            <li><i class="sw sw--line"></i>진도선 = 오늘 수업이 끝난 쪽 (끌어서 옮기기)</li>
-          </ul>
-        </div>
-        <div class="cov-grid">
-          <div class="card">
-            <h3 class="card__title">쪽별 필기량 <small id="amount-sub"></small></h3>
-            <p class="hint hint--top">막대가 높을수록 그 쪽 필기가 많아요. 필기가 끊기는 곳이 보통 수업이 끝난 곳이에요.</p>
-            <div class="amount" id="amount"></div>
-          </div>
-          <div class="card">
-            <h3 class="card__title">필기 강조 <small id="em-count"></small></h3>
-            <p class="hint hint--top">★ · ! · 중요 · 시험 같은 표시가 붙은 필기 줄이에요. 끝의 번호(n8)는 타이핑 필기의 몇 번째 줄인지예요.</p>
-            <ul class="em-list" id="em-list"></ul>
-            <div id="preview-callout"></div>
-          </div>
-        </div>
-        <details class="card details-card">
-          <summary class="card__title">필기가 어느 쪽에 붙었는지 보기 <small>필기 줄마다 교안 몇 쪽과 짝지었는지</small></summary>
-          <ol class="slide-rows" id="slide-rows"></ol>
-          <div id="unplaced"></div>
-        </details>
-        <div class="actions">
-          <button class="btn btn--primary" type="button" id="to-generate">이 진도선까지 복습 노트 만들기</button>
-          <button class="btn btn--ghost" type="button" data-goto-step="1">입력 고치기</button>
-        </div>
-      </section>
-
-      <!-- STEP 3 -->
-      <section class="panel" id="step-generate" hidden aria-labelledby="gen-title">
-        <h2 class="panel__title" id="gen-title"><span class="panel__no">3</span>복습 노트 만들기 <span class="pill" id="gen-range"></span></h2>
-        <div class="seg seg--wide" role="tablist" aria-label="복습 노트 만드는 방법">
-          <button type="button" role="tab" class="seg__btn" data-engine="api" id="eng-api" aria-controls="pane-api">여기서 AI로 만들기</button>
-          <button type="button" role="tab" class="seg__btn" data-engine="paste" id="eng-paste" aria-controls="pane-paste">다른 채팅 답 가져오기</button>
-          <button type="button" role="tab" class="seg__btn" data-engine="demo" id="eng-demo" aria-controls="pane-demo">예시 결과</button>
-        </div>
-        <p class="hint" id="engine-both-hint">AI와 함께 읽을 자료를 확인한 뒤 노트를 만들어요. 아래에서 AI 없이 원문만 정리할 수도 있어요.</p>
-        <p id="picture-exclusion" class="notice" hidden>지금 고른 AI에는 글만 보내요. 그림을 함께 보려면 Gemini를 선택하세요.</p>
-
-        <div class="pane" id="pane-demo" role="tabpanel" aria-labelledby="eng-demo" hidden>
-          <p id="demo-pane-text">예시 수업이라 미리 만들어 둔 복습 노트를 바로 보여 드려요. (내 수업은 옆의 두 방법으로 만들어요.)</p>
-          <button class="btn btn--primary" type="button" id="demo-guide-btn">예시 복습 노트 보기</button>
-        </div>
-
-        <div class="pane" id="pane-paste" role="tabpanel" aria-labelledby="eng-paste" hidden>
-          <p class="hint">지금 쓰는 AI 채팅이면 어느 것이든 돼요. ChatGPT Plus, Google AI Pro의 Gemini, Claude 같은 유료 구독도 추가 비용 없이 그대로 쓸 수 있어요.</p>
-          <ol class="paste-steps">
-            <li>
-              <div class="paste-steps__head"><b>프롬프트(AI에게 보낼 요청문) 복사</b> <span class="hint" id="prompt-meta"></span></div>
-              <div class="actions actions--tight">
-                <button class="btn btn--primary" type="button" id="copy-prompt">프롬프트 복사</button>
-                <details class="inline-details"><summary>내용 보기</summary><label class="sr-only" for="prompt-box">프롬프트</label><textarea id="prompt-box" rows="10" readonly></textarea></details>
-              </div>
-            </li>
-            <li>
-              <div class="paste-steps__head"><b>내가 쓰는 AI 채팅에 붙여넣기</b> <span class="hint">새 탭으로 열려요</span></div>
-              <p class="hint" id="paste-ink-hint" hidden></p>
-              <div class="actions actions--tight">
-                <a class="btn btn--ghost" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a>
-                <a class="btn btn--ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini 열기</a>
-                <a class="btn btn--ghost" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude 열기</a>
-              </div>
-            </li>
-            <li>
-              <div class="paste-steps__head"><label for="reply-box"><b>AI 답변 전체를 여기에 붙여넣기</b></label> <span class="hint">앞뒤 설명이나 ```json 표시가 섞여도 괜찮아요</span></div>
-              <textarea id="reply-box" rows="7" placeholder="AI가 보낸 답변을 통째로 붙여넣으세요"></textarea>
-              <div class="actions actions--tight">
-                <button class="btn btn--primary" type="button" id="parse-reply">복습 노트로 바꾸기</button>
-              </div>
-            </li>
-          </ol>
-          <div class="error" id="reply-error" role="alert" hidden></div>
-        </div>
-
-        <div class="pane" id="pane-api" role="tabpanel" aria-labelledby="eng-api" hidden>
-          <div class="ai-choice">
-            <label for="note-provider">노트를 만들 AI</label>
-            <select id="note-provider" data-ai-provider><option value="gemini">Gemini</option><option value="opencode">DeepSeek · OpenCode</option><option value="codex">Codex · ChatGPT 구독</option><option value="claude">Claude Code · 구독</option></select>
-            <button class="btn btn--small" type="button" data-ai-open aria-haspopup="dialog">AI 연결 설정</button>
-          </div>
-          <p class="hint" data-ai-model></p>
-          <details id="note-visuals" hidden>
-            <summary>함께 보낼 그림 고르기 <span id="picture-count"></span></summary>
-            <p class="hint">진도선 안쪽에서만 골라요. ‘필기본’은 교안 그림에 적어 둔 손글씨까지 함께 보여 줘요.</p>
-            <div class="study-row"><button id="no-picture" type="button" class="btn btn--small">글만 보내기</button><button id="ink-picture" type="button" class="btn btn--small">필기 있는 쪽 선택</button></div>
-            <div id="picture-pages"></div>
-          </details>
-          <div class="notice" id="api-scope"></div>
-          <div class="actions">
-            <button class="btn btn--primary" type="button" id="api-run">Gemini로 만들기</button>
-            <button class="btn" type="button" id="api-stop" hidden>중단</button>
-            <span class="hint" id="api-status" role="status"></span>
-          </div>
-          <div class="error" id="api-error" role="alert" hidden></div>
-        </div>
-        <div id="x-local" hidden></div>
-      </section>
-    </section>
-
-    <!-- ============ GUIDE ============ -->
-    <section class="view view--guide" data-view="guide" aria-labelledby="guide-title" hidden>
-      <div id="guide-empty" class="empty" hidden>
-        <h1 class="view__title">아직 만든 복습 노트가 없어요</h1>
-        <p>예시 수업으로 먼저 결과를 보거나, 내 수업으로 만들어 보세요.</p>
-        <div class="actions"><button class="btn btn--primary" type="button" data-action="demo-guide">예시 복습 노트 보기</button><a class="btn btn--ghost" href="#/make">만들기</a></div>
+        <p class="selection" id="scope-text" aria-live="polite"></p>
+        <button id="api-run" class="btn btn--primary" type="button" disabled>해설지 만들기</button>
+        <p class="quiet" id="api-scope"></p>
       </div>
-      <div id="x-quality" hidden></div>
-      <div id="guide-root"></div>
-    </section>
-
-    <!-- ============ QUIZ ============ -->
-    <section class="view view--quiz" data-view="quiz" aria-labelledby="quiz-title" hidden>
-      <div id="quiz-root"></div>
-      <div id="x-review-quiz" hidden></div>
-    </section>
-
-    <!-- ============ SURVEY ============ -->
-    <section class="view view--survey" data-view="survey" aria-labelledby="survey-title" hidden>
-      <div class="view__head">
-        <h1 id="survey-title" class="view__title">사용 후기</h1>
-        <p class="view__lead">1분이면 끝나요. 결과는 서버로 가지 않고 <b>복사할 수 있는 글</b>로 만들어져요. 복사한 글은 아래 ‘후기 보내기’로 남겨 주세요(GitHub 로그인 필요). 서버로는 아무것도 가지 않아요.</p>
+      <div id="busy" hidden><progress id="meter" aria-label="진행률"></progress><p role="status" id="work-status"></p><button id="cancel" type="button" class="link-btn">중단</button></div>
+      <div id="result" hidden>
+        <div class="ready-icon" aria-hidden="true">✓</div>
+        <h2>해설지가 준비됐어요.</h2><div class="result-line" id="result-line" aria-hidden="true"><i></i></div><p id="result-scope"></p>
+        <a id="download" class="btn btn--primary" download>해설지 PDF 받기</a>
+        <p class="quiet" id="download-info"></p>
+        <button type="button" class="link-btn" id="edit-range">범위 다시 고르기</button>
       </div>
-      <form class="panel" id="survey-form" novalidate></form>
-      <a class="btn btn--ghost" id="survey-issue-tpl" href="https://github.com/seo7678/dku-ttak/issues/new?title=%EC%82%AC%EC%9A%A9%20%ED%9B%84%EA%B8%B0" target="_blank" rel="noopener" hidden>후기 보내기</a>
-      <div class="panel" id="survey-result" hidden></div>
     </section>
-
-    <!-- ============ ABOUT ============ -->
-    <section class="view view--about prose" data-view="about" aria-labelledby="about-title" hidden>
-      <h1 id="about-title" class="view__title">만든 사람과 이유</h1>
-      <p class="view__lead">단국대학교 기계공학과 학생이 자기 복습 방식에서 막혔던 두 지점을 고치려고 만들었어요.</p>
-
-      <h2>왜 만들었나</h2>
-      <p>만든 사람은 교안에 필기하면서 수업을 듣고, 교안과 필기를 합쳐 단원별 복습 노트를 만들어 왔어요. 이번 학기 5과목 40개 단원을 이렇게 복습하다가 두 번 크게 막혔어요. 모두가 이렇게 공부하지는 않지만, 교안 PDF를 AI에게 요약시켜 복습하는 학생이라면 같은 두 문제를 만나요.</p>
-      <ol>
-        <li><b>교안을 다 못 나간 날.</b> 수업이 교안 중간에서 끝나고 나머지는 다음 주에 이어지는 날이 있어요. 이때 교안 전체를 AI에게 요약시키면, 아직 안 배운 쪽까지 수업 설명 없이 채워진 노트가 나와요. 그래서 필기가 있는 마지막 쪽으로 <b>진도선</b>(오늘 수업이 끝난 쪽)을 찾고, <b>딱 거기까지만</b> 만들게 했어요.</li>
-        <li><b>교안만 넣으면 수업이 빠진다.</b> 교안만으로는 수업 중에 덧붙은 이유·요령·시험 힌트가 빠지고, 필기만으로는 슬라이드의 식과 표, 앞뒤 맥락이 빠져요. 그래서 <b>쪽마다 교안과 내 필기를 짝지어</b> 함께 쓰게 했어요.</li>
-      </ol>
-      <p>또 하나, 노트를 읽기만 하면 아는 것 같은 착각이 남아요. 그래서 <b>떠올리기 퀴즈</b>(정답을 보기 전에 내 답부터 쓰는 퀴즈)는 내 답을 먼저 써야 정답이 열리고, 틀린 문제는 끝에 다시 나와요.</p>
-
-      <h2 id="why-not-gpt">왜 그냥 ChatGPT가 아닌가</h2>
-      <ul class="compare">
-        <li><b>ChatGPT는 내 수업이 어디서 멈췄는지 몰라요.</b> 교안을 통째로 주면 안 배운 쪽까지 설명해요. 이 앱은 필기에서 진도선을 먼저 찾고, 내가 확인한 그 안쪽만 AI에게 보내요.</li>
-        <li><b>진도 찾기에는 AI를 쓰지 않아요.</b> 쪽마다 필기가 있는지 세어 보는 정해진 규칙이라, 같은 입력이면 늘 같은 결과가 나오고 결과를 손으로 고칠 수 있어요.</li>
-        <li><b>문장마다 출처가 붙어요.</b> <span class="tag tag--slide">교안</span> <span class="tag tag--note">필기</span> <span class="tag tag--ai">AI 보충</span>. AI 보충은 교안·필기에 없는데 AI가 덧붙인 설명이라, 교재로 확인하세요. AI가 “필기”라고 단 문장도 앱이 실제 필기와 다시 맞춰 보고, 근거가 없으면 AI 보충으로 바꿔 표시해요.</li>
-        <li><b>퀴즈는 떠올리기가 먼저예요.</b> 정답을 보기 전에 답을 써야 하고, ○△✕로 스스로 채점한 뒤 틀린 것만 다시 풀어요. 첫 시도와 다시 풀기 점수를 둘 다 보여 줘요.</li>
-      </ul>
-
-      <h2>무엇이 AI이고 무엇이 아닌가</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">하는 일</th><th scope="col">AI를 쓰나요</th><th scope="col">어디서</th></tr></thead>
-          <tbody>
-            <tr><td>교안 PDF에서 쪽마다 글자 읽기</td><td>아니요</td><td>내 브라우저</td></tr>
-            <tr><td>필기한 교안에서 필기가 있는 쪽 찾기</td><td>아니요</td><td>내 브라우저</td></tr>
-            <tr><td>타이핑 필기를 교안 쪽과 짝짓고 진도선 제안하기</td><td>아니요</td><td>내 브라우저</td></tr>
-            <tr><td>★·중요·시험 표시와 “다음 시간” 메모 찾기</td><td>아니요</td><td>내 브라우저</td></tr>
-            <tr><td>AI 답의 근거 번호 확인 · 진도선 밖 내용 빼기</td><td>아니요</td><td>내 브라우저</td></tr>
-            <tr><td>손필기 사진을 글로 옮기기</td><td>직접 요청할 때만 — 선택한 사진 한 장</td><td>Gemini</td></tr>
-            <tr><td>AI 복습 노트와 퀴즈 만들기</td><td>직접 요청할 때만 — 진도선 안쪽 글과 타이핑 필기, Gemini에서 선택한 그림</td><td>Gemini (PC 로컬판에서는 OpenCode DeepSeek · Codex CLI · Claude Code도 선택 가능)</td></tr>
-            <tr><td>‘여기서 질문’의 쪽별 질문과 답</td><td>직접 요청할 때만 — 이 쪽 글·노트·직전 문답·질문, Gemini에서 첨부한 그림 한 장</td><td>선택한 AI 서비스</td></tr>
-            <tr><td>내 말로 저장 · 질문 초안 · 미제출 풀이 · 주차 기록 · 퀴즈 점수</td><td>아니요</td><td>이 기기의 브라우저</td></tr>
-            <tr><td>교안 PDF · 필기 (새로고침 대비 임시 저장, 7일)</td><td>아니요</td><td>이 브라우저 안 — 「내 기록 모두 지우기」로 삭제</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <details class="howto">
-        <summary>기술 설명</summary>
-        <ul>
-          <li>PDF 글자 읽기: pdf.js로 쪽마다 글자를 꺼내요.</li>
-          <li>필기가 있는 쪽 찾기: 깨끗한 교안과 필기한 교안을 같은 크기의 그림으로 바꿔 쪽마다 픽셀을 비교해요. 원본 글자가 1–2px 밀린 것은 필기로 세지 않아요.</li>
-          <li>타이핑 필기 ↔ 쪽 짝짓기: 쪽 번호 표시(p.12, 12쪽 등)를 먼저 쓰고, 번호가 없는 줄은 단어가 겹치는 정도(TF-IDF 유사도)와 필기 순서로 쪽을 정해요.</li>
-          <li>강조 · “다음 시간” 메모: 정해 둔 표시 목록(★, !, 중요, 시험, 외워, 헷갈, 기출 등)으로 찾아요.</li>
-        </ul>
-      </details>
-
-      <h2>교안 이용과 개인정보</h2>
-      <div class="consent">
-        <ul>
-          <li>교안은 수강생 개인 학습용으로만 쓰고, 복습 노트·교안을 다른 사람과 공유하지 마세요.</li>
-          <li>교안과 필기는 이 브라우저에서만 비교해요. 이 사이트로 올리지 않고, 방문자를 추적하지 않아요.</li>
-          <li>복습 노트는 진도선 안의 교안 글·타이핑 필기를 써요. Gemini는 그 안에서 선택한 교안과 필기 이미지도 Google에 보내요. DeepSeek는 이 PC의 로컬 서버를 거쳐 OpenCode로 키와 텍스트를 보내요. 로컬 서버는 키나 요청문을 저장하지 않아요.</li>
-          <li>쪽별 질문은 해당 쪽 교안 글·노트, 직전 문답과 지금 질문을 선택한 AI로 보내요. 직접 첨부한 그림은 Gemini에만 보내요. ‘내 말로 저장’과 연결 확인에는 수업 자료를 전송하지 않아요.</li>
-          <li>Codex·Claude 구독을 선택하면 이 PC의 공식 프로그램으로 요청문을 보내요. 앱은 로그인 토큰을 받거나 저장하지 않아요.</li>
-          <li>주차 기록·복습 노트·쪽별 문답·작성 중인 답과 퀴즈 기록은 이 브라우저에 남아요. 아래 버튼으로 지우면 연결한 폴더도 해제돼요. 원본 파일은 지워지지 않아요.</li>
-          <li>마지막 입력과 노트별 교안·필기본은 7일 동안 이 브라우저에 임시로 보관하고, 만료된 임시본은 다음 실행 때 지워요. 질문에 첨부한 이미지나 손필기 사진은 문답 기록에 저장하지 않아요.</li>
-        </ul>
-      </div>
-      <p><button class="btn btn--ghost" type="button" id="wipe-data">이 브라우저의 내 기록 모두 지우기</button></p>
-
-      <h2>한계</h2>
-      <ul>
-        <li>진도선은 “필기가 있는 마지막 쪽”이에요. 필기 없이 지나간 쪽이 마지막이었거나, 다음 쪽에 미리 적어 둔 메모가 있으면 틀릴 수 있어요. 필기를 거의 안 했다면 더 그래요. 그래서 “오늘 수업 어디까지 나갔나요?”에서 꼭 확인하고 선을 옮길 수 있게 했어요.</li>
-        <li>필기한 교안 비교는 같은 교안 파일에 필기한 경우에 맞아요. 쪽 순서가 바뀌었거나 다른 판의 교안이면 쪽이 어긋나요 (쪽 수가 다르면 겹치는 쪽만 비교하고 알려 드려요).</li>
-        <li>타이핑 필기에 쪽 번호가 없으면 단어가 겹치는 정도로 쪽을 찾아요. 교안과 전혀 다른 말로 적으면 틀릴 수 있어요.</li>
-        <li>브라우저에서 글자를 추출할 수 없는 스캔본은 그림으로 열려요. 손글씨와 도식은 Gemini에서 선택한 쪽만 읽을 수 있어요. 잘 안 보이는 글씨나 수식은 원본과 대조하세요.</li>
-        <li>AI가 쓴 문장은 틀릴 수 있어요. “AI 보충” 표시는 특히 교재로 확인해 주세요. 퀴즈 채점은 스스로 해요 (○△✕).</li>
-      </ul>
-
-      <h2>예시 데이터</h2>
-      <p>앱에 들어 있는 “공학수치해석 3장” 교안·필기·복습 노트는 이 앱을 위해 새로 쓴 <b>창작 예시</b>예요. 실제 교수님의 강의 자료나 실제 학생의 필기가 아니에요.</p>
-
-      <h2>사용한 공개 도구</h2>
-      <p class="small">Pretendard (SIL OFL 1.1) · pdf.js 4.10.38 (Apache-2.0) · qrcode-generator 1.4.4 (MIT). 모두 버전을 고정해 이 사이트 안에 함께 담았어요. 인터넷이 끊겨도 돼요.</p>
-
-      <details class="howto">
-        <summary>자가 점검</summary>
-        <div id="x-diag" hidden></div>
-      </details>
-    </section>
+    <p id="error" role="alert" hidden></p>
+    <details id="privacy"><summary>내 자료는 어떻게 처리되나요?</summary>
+      <p>교안은 이 탭에서 읽어요. 해설을 만들 때 연결한 AI에 선택한 쪽의 내용과 과목·주차만 전송해요. Gemini와 Claude·ChatGPT 구독에는 해당 쪽의 그림과 필기도 함께 보내고, DeepSeek에는 글만 보내요. 무료 이용 시 서비스 개선에 쓰일 수 있으니 비공개 자료와 개인정보는 보내지 마세요.</p>
+      <p>원본은 바꾸지 않아요. 파일을 바꾸거나 새로고침하면 이 화면의 교안과 결과가 사라져요. PDF에 있던 글자와 새로 만든 글은 검색할 수 있지만 이미지로만 남은 글씨는 인식되지 않을 수 있어요.</p>
+      <p>AI가 덧붙인 설명은 교안·필기와 구분해요. 내용은 원본과 대조해 주세요.</p>
+      <button type="button" id="wipe-data" class="link-btn">이 브라우저의 이전 기록과 연결 초기화</button>
+      <div id="x-net" hidden></div>
+    </details>
   </main>
-  <aside id="study-branch" aria-labelledby="branch-title" class="no-print" hidden>
-    <header><b>잠깐 질문</b><button type="button" class="btn btn--small" id="branch-close">닫기</button></header>
-    <h2 id="branch-title"></h2>
-    <div id="branch-context"></div>
-    <div id="branch-log" role="log" aria-label="이 쪽의 문답과 내 말"></div>
-    <div>
-      <div class="picture-tools">
-        <button type="button" id="view-slide" class="btn btn--small" hidden>교안 그림</button>
-        <button type="button" id="view-ink" class="btn btn--small" hidden>필기본</button>
-        <button type="button" id="add-picture" class="btn btn--small">이미지 추가</button>
-        <input type="file" id="picture-file" accept="image/png,image/jpeg,image/webp" hidden />
-      </div>
-      <div id="picture-preview" hidden><img id="attached-image" alt="이 질문에 보낼 그림"/><span id="attached-caption"></span><button class="btn btn--small" type="button" id="drop-picture">빼기</button></div>
-      <p class="hint" id="image-status" role="status"></p>
-      <label for="branch-input">질문이나 내가 이해한 말</label>
-      <textarea id="branch-input" rows="3" placeholder="어디서 막혔나요? 이미지 붙여넣기도 돼요.&#10;Ctrl + Enter로 질문"></textarea>
-      <div class="study-row"><button type="button" class="btn btn--primary btn--small" id="branch-ask">Gemini에 질문</button><button type="button" class="btn btn--small" id="branch-stop" hidden>중단</button><button type="button" class="btn btn--small" id="branch-save">내 말로 저장</button></div>
-      <p id="branch-feedback" role="status"></p>
-      <div class="ai-choice">
-        <select id="branch-provider" data-ai-provider aria-label="질문할 AI"><option value="gemini">Gemini</option><option value="opencode">DeepSeek · OpenCode</option><option value="codex">Codex · ChatGPT 구독</option><option value="claude">Claude Code · 구독</option></select>
-        <button class="ai-setting" type="button" data-ai-open aria-haspopup="dialog">AI 연결 설정</button>
-      </div>
-      <p class="hint ai-scope" data-ai-model></p>
-      <p class="hint ai-scope">이 쪽의 글·노트, 직전 문답과 지금 질문을 보내요. 이미지는 직접 첨부한 한 장만 Gemini로 보내요. PDF 파일은 이 기기에 남아요.</p>
-      <details id="branch-import"><summary>다른 채팅 답 가져오기</summary>
-        <div class="study-row"><button class="btn btn--small" id="branch-copy" type="button">질문과 글 복사</button></div>
-        <textarea id="branch-manual" aria-label="직접 복사할 요청문" readonly hidden></textarea>
-        <textarea rows="3" id="branch-reply" aria-label="내 AI 채팅의 답변" placeholder="받은 답을 그대로 붙여넣으세요."></textarea>
-        <button type="button" class="btn btn--small" id="branch-attach">이 질문에 답 붙이기</button>
-      </details>
-    </div>
-    <button type="button" id="branch-return" class="btn">질문한 쪽으로 돌아가기</button>
-  </aside>
-
-  <footer class="footer">
-    <p>딱 거기까지 · 2026 단국대학교 CTL Membership 역량 공모전 출품작 · 브라우저에 저장, 추적 없음</p>
-    <p class="small">예시 데이터는 창작물이에요. 교안은 개인 학습용으로만 쓰고 공유하지 마세요.</p>
-    <div id="x-net" hidden></div>
-  </footer>
-
-  <dialog id="crop-dialog" aria-labelledby="crop-title" class="no-print">
-    <header class="field__row"><h2 id="crop-title">질문에 넣을 그림</h2><button id="crop-close" type="button" class="btn btn--small">닫기</button></header>
-    <p class="hint">궁금한 부분을 드래그하거나 전체 그림을 첨부하세요. ‘질문’ 버튼을 누르기 전에는 전송하지 않아요.</p>
-    <canvas id="crop-source" aria-label="선택 영역을 지정할 그림"></canvas>
-    <div class="study-row"><button type="button" class="btn" id="crop-reset">선택 해제</button><button type="button" class="btn btn--primary" id="crop-use">전체 그림 첨부</button></div>
-  </dialog>
-
+  <div id="toast" class="toast" role="status"></div>
   <dialog id="ai-settings" aria-labelledby="ai-settings-title" class="no-print">
-    <header><h2 id="ai-settings-title">AI 설정</h2><button class="btn btn--small" id="ai-close" type="button">닫기</button></header>
-    <p class="hint" id="ai-intro">복습 노트와 쪽별 질문에서 쓸 AI를 골라 주세요. 선택은 바로 적용돼요.</p>
-    <p class="hint" id="ai-public" hidden>공개 웹에서는 Gemini로 노트와 그림 질문을 이용할 수 있어요. 키는 이 창에서만 사용해요. DeepSeek·Codex·Claude 연결은 PC 로컬판에서 지원해요.</p>
-    <div class="seg seg--wide" role="group" aria-label="AI 선택">
+    <header><h2 id="ai-settings-title">AI 연결</h2><button class="btn btn--small btn--ghost" id="ai-close" type="button">닫기</button></header>
+    <p class="hint" id="ai-intro">로그인하거나 API 키만 넣으면 돼요. 연결만으로는 교안을 보내지 않아요.</p>
+    <p class="hint" id="ai-public" hidden>API 키는 이 창에서만 써요. <span id="ai-hosted-note"></span></p>
+    <div class="seg seg--wide" id="ai-choices" role="group" aria-label="AI 선택" hidden>
+      <button id="choose-claude" type="button" class="seg__btn" data-ai-choice="claude" hidden>Claude 구독</button>
+      <button id="choose-codex" type="button" class="seg__btn" data-ai-choice="codex" hidden>ChatGPT 구독</button>
       <button id="choose-gemini" type="button" class="seg__btn" data-ai-choice="gemini">Gemini</button>
-      <button id="choose-opencode" type="button" class="seg__btn" data-ai-choice="opencode">DeepSeek · OpenCode</button>
-      <button id="choose-codex" type="button" class="seg__btn" data-ai-choice="codex">Codex · ChatGPT 구독</button>
-      <button id="choose-claude" type="button" class="seg__btn" data-ai-choice="claude">Claude Code · 구독</button>
+      <button id="choose-opencode" type="button" class="seg__btn" data-ai-choice="opencode" hidden>DeepSeek</button>
     </div>
-    <div id="settings-cli" hidden>
-      <b id="cli-title"></b>
+    <div id="settings-cli" class="ai-pane" hidden>
       <p id="cli-status" role="status" aria-live="polite"></p>
-      <div class="study-row">
-        <button type="button" class="btn btn--primary" id="cli-signin" hidden>로그인</button>
-        <a class="btn" id="cli-docs" target="_blank" rel="noopener noreferrer">공식 설치 안내</a>
-        <button class="btn btn--small" type="button" id="cli-status-check">다시 확인</button>
-      </div>
-      <p class="hint" id="cli-info">로그인은 공식 프로그램에서 진행돼요. 앱은 비밀번호나 로그인 토큰을 받지 않아요.</p>
-      <details id="cli-help"><summary>로그인 창이 안 열리나요?</summary>
-        <p class="hint">공식 프로그램을 설치한 뒤 터미널에서 아래 명령으로 로그인하고 ‘다시 확인’을 누르세요. 설치 직후에는 로컬 서버를 다시 열어야 할 수 있어요.</p>
-        <div class="input-group"><input type="text" id="cli-login" aria-label="공식 로그인 명령" readonly /><button class="btn btn--small" type="button" id="copy-cli-login">복사</button></div>
-      </details>
+      <button type="button" class="btn btn--primary" id="cli-signin" hidden>로그인</button>
+      <button type="button" class="btn btn--small" id="cli-status-check" hidden>다시 확인</button>
+      <p class="hint" id="cli-info"></p>
     </div>
-    <div id="settings-gemini">
-      <div class="api-guide">
-        <a class="btn btn--small api-open" id="gemini-issue" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 키 발급 열기</a>
-        <p class="hint">API 키 목록에서 키를 복사하세요. 없다면 ‘API 키 만들기’를 선택하세요. 교안 그림과 손글씨를 함께 읽을 수 있어요.</p>
-      </div>
+    <div id="settings-gemini" class="ai-pane">
       <div class="field">
-        <label for="gemini-key">Gemini API 키</label>
+        <div class="ai-key-head"><label for="gemini-key">Gemini API 키</label><a class="api-open" id="gemini-issue" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></div>
         <div class="input-group"><input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="복사한 키 붙여넣기" /><button id="gemini-key-toggle" type="button" class="btn btn--small" aria-pressed="false">보기</button></div>
         <label class="check"><input type="checkbox" id="gemini-remember" /> 이 브라우저에 키 저장 (개인 PC에서만)</label>
       </div>
-      <p class="hint">선택한 글과 그림은 이 브라우저에서 Google로 직접 보내요.</p>
+      <p class="hint">글과 그림을 Google로 직접 보내요. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">무료 이용 시</a> 서비스 개선에 쓰일 수 있으니 개인정보·비공개 자료는 빼 주세요.</p>
     </div>
-    <div id="settings-opencode" hidden>
-      <div class="api-guide">
-        <a class="btn btn--small api-open" id="opencode-issue" href="https://opencode.ai/console" target="_blank" rel="noopener noreferrer">OpenCode Console에서 키 발급 열기</a>
-        <p class="hint">계정 메뉴에서 Account → Personal API keys → Add API key를 선택하세요. 모델 호출용 키를 만든 직후 복사하세요. <a href="https://opencode.ai/docs/console/api" target="_blank" rel="noopener noreferrer">발급 안내</a></p>
-      </div>
+    <div id="settings-opencode" class="ai-pane" hidden>
       <div class="field">
-        <label for="opencode-key">OpenCode API 키</label>
+        <div class="ai-key-head"><label for="opencode-key">OpenCode API 키</label><a class="api-open" id="opencode-issue" href="https://opencode.ai/console" target="_blank" rel="noopener noreferrer">키 발급</a></div>
         <div class="input-group"><input id="opencode-key" type="password" autocomplete="off" spellcheck="false" placeholder="복사한 키 붙여넣기" /><button id="opencode-key-toggle" type="button" class="btn btn--small" aria-pressed="false">보기</button></div>
-        <p class="hint">키는 이 창에서만 써요. 이 PC의 로컬 서버를 거쳐 OpenCode로 글만 보내요.</p>
+        <input type="hidden" id="opencode-route" value="console" />
       </div>
-      <div class="grid-2">
-        <div class="field"><label for="opencode-route">이용 방식</label>
-          <select id="opencode-route"><option value="console">Console · 사용량 결제</option><option value="go">Go · 구독</option></select>
-        </div>
-        <div class="field"><label for="opencode-model">DeepSeek 모델</label>
-          <select id="opencode-model"><option value="deepseek-v4.1-flash">V4.1 Flash</option><option value="deepseek-v4-pro">V4 Pro</option></select>
-        </div>
-      </div>
-      <p class="hint">추론 수준은 모델 기본값으로 사용해요. Go에서 거절돼도 Console로 자동 결제하지 않아요.</p>
+      <p class="hint" id="opencode-scope">키는 이 창에서만 써요. 이 PC를 거쳐 OpenCode로 글만 보내요.</p>
+    </div>
+    <div class="ai-done">
+      <button class="btn btn--primary" id="ai-return" type="button" disabled>교안으로 돌아가기</button>
+      <p class="ai-badge" data-ai-model></p>
     </div>
     <details id="ai-options">
-      <summary>모델과 추론 수준 · <span id="gemini-selected"></span></summary>
+      <summary>연결 확인 · 모델 <span id="gemini-selected"></span></summary>
       <div id="gemini-options" class="field">
         <label for="gemini-model">Gemini 모델 ID</label>
         <input id="gemini-model" type="text" list="gemini-models" spellcheck="false" autocomplete="off" />
         <datalist id="gemini-models"><option value="gemini-3.6-flash"></option><option value="gemini-3.1-flash-lite"></option><option value="gemini-3.8-flash"></option><option value="gemini-3.5-flash-lite"></option></datalist>
-        <p class="hint">모델 ID를 비우면 기본 모델을 사용해요.</p>
       </div>
-      <div id="cli-options" class="field" hidden>
-        <label for="cli-model">구독으로 사용할 모델</label><select id="cli-model"></select>
-        <p class="hint">계정과 설치된 프로그램에서 사용할 수 있는 모델을 선택하세요.</p>
+      <div id="cli-options" class="field" hidden><label for="cli-model">모델</label><select id="cli-model"></select></div>
+      <div id="opencode-options" class="field" hidden>
+        <label for="opencode-model">DeepSeek 모델</label>
+        <select id="opencode-model"><option value="deepseek-v4.1-flash">V4.1 Flash</option><option value="deepseek-v4-pro">V4 Pro</option></select>
+        <p class="hint" id="opencode-billing">OpenCode Console 사용량에 따라 비용이 생겨요.</p>
       </div>
-      <div class="field"><label for="ai-effort">추론 수준</label><select id="ai-effort"></select>
-        <p class="hint" id="effort-hint"></p>
+      <div id="effort-field" class="field"><label for="ai-effort">추론 수준</label><select id="ai-effort"></select><p class="hint" id="effort-hint">높을수록 느려지고 사용량이 늘 수 있어요.</p></div>
+      <div class="ai-checks">
+        <p class="hint">연결 확인은 선택이에요. 교안 없이 짧은 문구를 한 번 보내며 사용량이나 비용이 생길 수 있어요.</p>
+        <div class="actions"><button class="btn" id="ai-check" type="button">연결 확인</button><button class="btn" id="ai-cancel" type="button" hidden>중단</button><button class="btn btn--ghost" id="ai-clear" type="button" hidden>키 지우기</button></div>
+        <p id="ai-test-result" role="status"></p>
       </div>
     </details>
-    <div class="ai-checks">
-      <p class="hint">응답 확인은 교안 없이 짧은 문구를 한 번 보내요. 계정 사용량에 포함되거나 API 비용이 발생할 수 있어요.</p>
-      <div class="actions"><button class="btn btn--primary" id="ai-check" type="button">연결 확인</button><button class="btn" id="ai-cancel" type="button" hidden>중단</button><button class="btn btn--ghost" id="ai-clear" type="button">키 지우기</button><button class="btn" id="ai-return" type="button" hidden>공부로 돌아가기</button></div>
-      <p id="ai-test-result" role="status"></p>
-    </div>
   </dialog>
 
-  <dialog class="present" id="present" aria-labelledby="present-title">
-    <div class="present__inner">
-      <h2 id="present-title">휴대폰으로 바로 열기</h2>
-      <div class="present__qr" id="present-qr" role="img" aria-label="이 페이지 주소 QR 코드"></div>
-      <p class="present__url" id="present-url"></p>
-      <p class="hint" id="present-hint">카메라로 QR을 비추면 열려요. “예시 수업으로 30초 체험”부터 눌러 보세요.</p>
-      <form method="dialog"><button class="btn btn--primary btn--lg" type="submit">닫기</button></form>
-    </div>
-  </dialog>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <noscript><p class="noscript">이 앱은 자바스크립트가 필요해요.</p></noscript>
 </body>
 </html>

@@ -1,4 +1,6 @@
 const MODELS = ['deepseek-v4.1-flash', 'deepseek-v4-pro'];
+// Only an authenticated deployment adds this marker to its HTML. The gateway verifies every POST.
+export const hostedConsole = globalThis.location?.protocol === 'https:' && globalThis.document?.documentElement?.dataset.opencodeGateway === 'console';
 let conversation;
 const CANCELED = '요청을 취소했어요.';
 const INVALID_REPLY = 'OpenCode 응답을 읽을 수 없어요. 잠시 뒤 다시 시도해 주세요.';
@@ -8,7 +10,7 @@ function statusMessage(status) {
     case 400: return 'OpenCode 요청을 처리할 수 없어요. 선택한 모델과 입력 내용을 확인해 주세요.';
     case 401: return 'OpenCode API 키를 확인해 주세요.';
     case 402: return '선택한 OpenCode 경로의 요금제와 사용 가능한 잔액을 확인해 주세요.';
-    case 403: return 'OpenCode 접근 권한과 워크스페이스의 모델·지역 설정을 확인해 주세요.';
+    case 403: return 'DeepSeek 접근 권한과 OpenCode 워크스페이스의 Privacy → Regions 설정을 확인하세요. 다른 경로로 보내지 않았어요.';
     case 404: return 'OpenCode 요청 경로 또는 모델을 찾을 수 없어요.';
     case 413: return '입력이 너무 길어요. 보낼 텍스트를 줄여 주세요.';
     case 429: return 'OpenCode 사용 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.';
@@ -20,7 +22,8 @@ function statusMessage(status) {
 
 export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash', route = 'console', prompt, signal, fetchImpl = globalThis.fetch} = {}) {
   const location = globalThis.location;
-  if (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname)) {
+  if (hostedConsole && route !== 'console') throw new Error('웹에서는 OpenCode Console API만 사용할 수 있어요.');
+  if (!hostedConsole && (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname))) {
     throw new Error('OpenCode를 사용하려면 localhost 또는 127.0.0.1에서 로컬 학습 앱을 열어 주세요.');
   }
 
@@ -35,23 +38,27 @@ export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash
   try {
     response = await fetchImpl(new URL('/api/opencode', location.origin).href, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
+      headers: hostedConsole ? {'Content-Type':'application/json','X-Study-Client':'hosted-web','X-Study-API-Key':key} : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
         ...(route === 'go' ? {'X-OpenCode-Session': conversation ||= crypto.randomUUID()} : {}) },
       body: JSON.stringify({ route, model, prompt }),
       signal,
       redirect: 'error',
       mode: 'same-origin',
-      credentials: 'omit',
+      credentials: hostedConsole ? 'same-origin' : 'omit',
       cache: 'no-store',
     });
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') throw new Error(CANCELED);
-    throw new Error('로컬 앱에 연결할 수 없어요. 앱이 실행 중인지 확인해 주세요.');
+    const target = hostedConsole ? '웹 로그인과 네트워크' : '이 PC의 로컬 서버';
+    throw Object.assign(new Error(`${target}를 확인하세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.`), {uncertain:true});
   }
 
   if (signal?.aborted) throw new Error(CANCELED);
   if (!response || typeof response.ok !== 'boolean') throw new Error(INVALID_REPLY);
-  if (!response.ok) throw new Error(statusMessage(response.status));
+  if (!response.ok) {
+    const message = hostedConsole && response.status===401 ? '웹 로그인과 OpenCode API 키를 확인하세요. 자동으로 재전송하지 않아요.' : statusMessage(response.status);
+    throw Object.assign(new Error(message), {status:response.status, uncertain:[408,504].includes(response.status)});
+  }
 
   let body;
   try {

@@ -1,6 +1,6 @@
 // Service worker: offline use after the first visit. All paths are relative to the worker's scope
 // so it works at /dku-ttak/ and at /. Bump VERSION when files change. Rollback: copy tools/sw-tombstone.js over sw.js.
-const VERSION = 'study-6.2.0-r6';
+const VERSION = 'study-workbook-r3';
 const CACHE = 'ttak-' + VERSION;
 const PRECACHE = [
   './',
@@ -11,55 +11,36 @@ const PRECACHE = [
   'css/app.css',
   'css/extras.css',
   'css/study.css',
+  'css/lesson.css',
+  'vendor/jspdf/jspdf.umd.min.js',
+  'vendor/jspdf/LICENSE',
+  'vendor/pretendard/StudySans.ttf',
+  'vendor/pretendard/StudyBook-Regular.ttf',
+  'vendor/pretendard/StudyBook-Bold.ttf',
+  'js/lib/book-type.js',
+  'js/lib/scope.js',
+  'js/lib/lesson.js',
+  'js/lib/workbook.js',
+  'js/lib/print-lesson.js',
   'assets/icon-192.png',
   'assets/icon-512.png',
-  'js/extras/study.js',
-  'js/extras/ai.js',
-  'js/extras/visuals.js',
-  'js/lib/opencode.js',
-  'js/extras/sources.js',
-  'data/demo-guide.json',
   'js/app.js',
-  'js/data/demo-lecture.js',
-  'js/extras/autosave.js',
-  'js/extras/boot.js',
-  'js/extras/diag.js',
-  'js/extras/errors.js',
+  'js/extras/ai.js',
   'js/extras/idb.js',
-  'js/extras/local-engine.js',
-  'js/extras/quality-panel.js',
-  'js/extras/review-panel.js',
   'js/extras/sw-register.js',
   'js/lib/coverage.js',
   'js/lib/emphasis.js',
-  'js/lib/errlog.js',
-  'js/lib/export.js',
   'js/lib/gemini.js',
-  'js/lib/ink.js',
-  'js/lib/limits.js',
-  'js/lib/localguide.js',
-  'js/lib/metrics.js',
   'js/lib/netmeter.js',
   'js/lib/notes.js',
+  'js/lib/opencode.js',
   'js/lib/parse.js',
-  'js/lib/pdferror.js',
-  'js/lib/pipeline.js',
   'js/lib/prompt.js',
-  'js/lib/quality.js',
-  'js/lib/quiz.js',
-  'js/lib/rangetext.js',
   'js/lib/reply.js',
-  'js/lib/selfcheck.js',
-  'js/lib/session.js',
-  'js/lib/srs.js',
   'js/lib/text.js',
   'js/lib/verify.js',
-  'js/lib/weeks.js',
   'js/ui/dom.js',
   'js/ui/vendor.js',
-  'samples/sample-notes.txt',
-  'samples/sample-slides-notes.pdf',
-  'samples/sample-slides.pdf',
   'vendor/pdfjs/LICENSE',
   'vendor/pdfjs/build/pdf.min.mjs',
   'vendor/pdfjs/build/pdf.worker.min.mjs',
@@ -282,6 +263,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== new URL(self.registration.scope).origin) return;
   const scopePath = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(scopePath)) return;
+  // Never retain uploaded files, ad-hoc endpoints, or lesson data in the app shell.
+  const relative=url.pathname.slice(scopePath.length);
+  if (relative && !PRECACHE.includes(relative)) return;
   const isVendor = url.pathname.startsWith(scopePath + 'vendor/');
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

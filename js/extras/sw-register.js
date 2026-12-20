@@ -21,8 +21,8 @@ async function removeWorker() {
 function render(box, ready) {
   box.textContent = '';
   const offline = navigator.onLine === false;
-  if (offline) box.append(el('p', 'x-hint', '지금 오프라인이에요. AI로 만들기만 쉬고 나머지는 그대로 돼요.'));
-  else if (ready) box.append(el('p', 'x-hint', '오프라인 준비 완료 — 인터넷이 끊겨도 진도선 찾기, AI 없이 정리, 퀴즈가 돼요.'));
+  if (offline) box.append(el('p', 'x-hint', '지금은 오프라인이에요. 교안을 읽고 범위를 고를 수 있지만 AI 해설에는 인터넷이 필요해요.'));
+  else if (ready) box.append(el('p', 'x-hint', '교안 읽기와 범위 선택은 오프라인에서도 가능해요.'));
   const { external, hosts } = countExternal(performance.getEntriesByType('resource'), location.origin);
   box.append(el('p', 'x-hint', `브라우저에서 외부로 직접 보낸 요청: ${external}건` + (external > 0 ? ` (${hosts.join(', ')})` : '')));
   const local = performance.getEntriesByType('resource').filter(e=>e.name.startsWith(location.origin+'/api/')).length;

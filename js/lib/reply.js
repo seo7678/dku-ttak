@@ -199,6 +199,8 @@ function normStatement(item, sectionDefault) {
   const aiFlag = item.ai_guess === true || item['ai_추정'] === true || item.ai === true;
   let source = aiFlag ? 'ai' : normalizeSource(pick(item, 'source'), refs, sectionDefault);
   const st = { text, source, refs };
+  if (typeof item.lead === 'string' && item.lead.trim()) st.lead=item.lead.trim();
+  if (source==='ai' && item.detail===true) st.detail=true;
   const quote = pick(item, 'quote');
   if (quote) st.quote = String(quote).trim();
   return st;
@@ -228,7 +230,10 @@ export function normalizeGuide(raw) {
     if (!no) continue;
     slides.push({
       slide: no,
+      ...(['cover', 'divider', 'unreadable'].includes(s.kind) ? {nonContent:s.kind} : {}),
       title: String(pick(s, 'title') ?? '').trim(),
+      ...(typeof s.stage==='string' ? {stage:s.stage.trim()} : {}),
+      ...(typeof s.flow==='string' ? {flow:s.flow.trim()} : {}),
       coverage: String(pick(s, 'coverage') ?? '').trim(),
       summary: normList(pick(s, 'summary'), 'slide'),
       notes: normList(pick(s, 'notes'), 'note'),
