@@ -1,6 +1,9 @@
 const MODELS = ['deepseek-v4.1-flash', 'deepseek-v4-pro'];
 // Only an authenticated deployment adds this marker to its HTML. The gateway verifies every POST.
 export const hostedConsole = globalThis.location?.protocol === 'https:' && globalThis.document?.documentElement?.dataset.opencodeGateway === 'console';
+// Only the published reader may call the PC helper across origins.
+export const pagesBridge = !hostedConsole && globalThis.location?.origin === 'https://seo7678.github.io'
+  ? 'http://127.0.0.1:4318' : '';
 let conversation;
 const CANCELED = '요청을 취소했어요.';
 const INVALID_REPLY = 'OpenCode 응답을 읽을 수 없어요. 잠시 뒤 다시 시도해 주세요.';
@@ -23,7 +26,7 @@ function statusMessage(status) {
 export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash', route = 'console', prompt, signal, fetchImpl = globalThis.fetch} = {}) {
   const location = globalThis.location;
   if (hostedConsole && route !== 'console') throw new Error('웹에서는 OpenCode Console API만 사용할 수 있어요.');
-  if (!hostedConsole && (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname))) {
+  if (!hostedConsole && !pagesBridge && (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname))) {
     throw new Error('OpenCode를 사용하려면 localhost 또는 127.0.0.1에서 로컬 학습 앱을 열어 주세요.');
   }
 
@@ -36,14 +39,14 @@ export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash
 
   let response;
   try {
-    response = await fetchImpl(new URL('/api/opencode', location.origin).href, {
+    response = await fetchImpl(new URL('/api/opencode', pagesBridge || location.origin).href, {
       method: 'POST',
       headers: hostedConsole ? {'Content-Type':'application/json','X-Study-Client':'hosted-web','X-Study-API-Key':key} : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
         ...(route === 'go' ? {'X-OpenCode-Session': conversation ||= crypto.randomUUID()} : {}) },
       body: JSON.stringify({ route, model, prompt }),
       signal,
       redirect: 'error',
-      mode: 'same-origin',
+      mode: pagesBridge ? 'cors' : 'same-origin',
       credentials: hostedConsole ? 'same-origin' : 'omit',
       cache: 'no-store',
     });

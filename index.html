@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com http://127.0.0.1:4318; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'" />
   <meta name="referrer" content="no-referrer" />
   <title>딱 거기까지 — 오늘 배운 데까지, 한 권의 해설지</title>
   <meta name="description" content="교안 PDF 한 개로 배운 범위만 골라요. 원본과 손필기, 쪽별 핵심해설과 필기 공간, 부록의 보충 설명과 연습문제·풀이까지 한 권에 담아요." />
@@ -91,6 +91,7 @@
     <header><h2 id="ai-settings-title">AI 연결</h2><button class="btn btn--small btn--ghost" id="ai-close" type="button">닫기</button></header>
     <p class="hint" id="ai-intro">로그인하거나 API 키만 넣으면 돼요. 연결만으로는 교안을 보내지 않아요.</p>
     <p class="hint" id="ai-public" hidden>API 키는 이 창에서만 써요. <span id="ai-hosted-note"></span></p>
+    <p class="hint" id="ai-bridge-hint" hidden>Claude·ChatGPT 구독과 DeepSeek는 PC에서 <code>Start-Windows.cmd</code>를 실행해 두면 여기에서도 바로 쓸 수 있어요.</p>
     <div class="seg seg--wide" id="ai-choices" role="group" aria-label="AI 선택" hidden>
       <button id="choose-claude" type="button" class="seg__btn" data-ai-choice="claude" hidden>Claude 구독</button>
       <button id="choose-codex" type="button" class="seg__btn" data-ai-choice="codex" hidden>ChatGPT 구독</button>
