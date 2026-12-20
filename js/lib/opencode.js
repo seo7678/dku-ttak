@@ -1,9 +1,9 @@
 const MODELS = ['deepseek-v4.1-flash', 'deepseek-v4-pro'];
 // Only an authenticated deployment adds this marker to its HTML. The gateway verifies every POST.
 export const hostedConsole = globalThis.location?.protocol === 'https:' && globalThis.document?.documentElement?.dataset.opencodeGateway === 'console';
-// Only the published reader may call the PC helper across origins.
-export const pagesBridge = !hostedConsole && globalThis.location?.origin === 'https://seo7678.github.io'
-  ? 'http://127.0.0.1:4318' : '';
+// 공개 주소는 OpenCode Go 중계 Worker를 거친다(OpenCode API가 브라우저 직접 호출을 허용하지 않음). 키는 요청마다 그대로 전달만 한다.
+export const RELAY_URL = 'https://ttak-opencode-relay.seo7678.workers.dev/';
+export const goRelay = globalThis.location?.origin === 'https://seo7678.github.io' ? RELAY_URL : '';
 let conversation;
 const CANCELED = '요청을 취소했어요.';
 const INVALID_REPLY = 'OpenCode 응답을 읽을 수 없어요. 잠시 뒤 다시 시도해 주세요.';
@@ -25,8 +25,9 @@ function statusMessage(status) {
 
 export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash', route = 'console', prompt, signal, fetchImpl = globalThis.fetch} = {}) {
   const location = globalThis.location;
-  if (hostedConsole && route !== 'console') throw new Error('웹에서는 OpenCode Console API만 사용할 수 있어요.');
-  if (!hostedConsole && !pagesBridge && (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname))) {
+  if (goRelay) route = 'go';
+  else if (hostedConsole && route !== 'console') throw new Error('웹에서는 OpenCode Console API만 사용할 수 있어요.');
+  if (!goRelay && !hostedConsole && (!['http:', 'https:'].includes(location?.protocol) || !['localhost', '127.0.0.1'].includes(location.hostname))) {
     throw new Error('OpenCode를 사용하려면 localhost 또는 127.0.0.1에서 로컬 학습 앱을 열어 주세요.');
   }
 
@@ -39,20 +40,20 @@ export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash
 
   let response;
   try {
-    response = await fetchImpl(new URL('/api/opencode', pagesBridge || location.origin).href, {
+    response = await fetchImpl(goRelay || new URL('/api/opencode', location.origin).href, {
       method: 'POST',
-      headers: hostedConsole ? {'Content-Type':'application/json','X-Study-Client':'hosted-web','X-Study-API-Key':key} : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
+      headers: !goRelay && hostedConsole ? {'Content-Type':'application/json','X-Study-Client':'hosted-web','X-Study-API-Key':key} : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
         ...(route === 'go' ? {'X-OpenCode-Session': conversation ||= crypto.randomUUID()} : {}) },
       body: JSON.stringify({ route, model, prompt }),
       signal,
       redirect: 'error',
-      mode: pagesBridge ? 'cors' : 'same-origin',
-      credentials: hostedConsole ? 'same-origin' : 'omit',
+      mode: goRelay ? 'cors' : 'same-origin',
+      credentials: !goRelay && hostedConsole ? 'same-origin' : 'omit',
       cache: 'no-store',
     });
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') throw new Error(CANCELED);
-    const target = hostedConsole ? '웹 로그인과 네트워크' : '이 PC의 로컬 서버';
+    const target = goRelay ? '네트워크 연결' : hostedConsole ? '웹 로그인과 네트워크' : '이 PC의 로컬 서버';
     throw Object.assign(new Error(`${target}를 확인하세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.`), {uncertain:true});
   }
 

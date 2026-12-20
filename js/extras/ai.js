@@ -1,6 +1,8 @@
 import { $, $$, store, toast } from '../ui/dom.js';
 import { generateWithGemini, geminiEfforts, currentModel, DEFAULT_MODEL } from '../lib/gemini.js';
-import { generateWithOpenCode, hostedConsole, pagesBridge } from '../lib/opencode.js';
+import { generateWithOpenCode, hostedConsole as gateway, goRelay } from '../lib/opencode.js';
+// 공개 주소의 Go 중계도 웹 경로와 같은 화면 분기를 쓴다.
+const hostedConsole = gateway || !!goRelay;
 
 // 기본 화면은 로그인 버튼이나 키 입력 하나. 연결 확인·모델·추론은 닫힌 칸에만 둔다.
 // 키는 요청 직전, 선택한 제공자 칸에서만 읽는다.
@@ -25,8 +27,7 @@ const gone = ['missing','offline','invalid'];
 // 로컬 실행기의 API는 주소 루트에서만 제공된다. 하위 경로의 정적 배포본과 구분한다.
 export const local = ['localhost', '127.0.0.1'].includes(location.hostname) && new URL('../../', import.meta.url).pathname === '/';
 async function callCLI(id, action, prompt, signal, config, images = []) {
-  const probing = pagesBridge && action === 'status';
-  if ((!local && !pagesBridge) || (!probing && reader !== true) || !Object.hasOwn(cli,id)) throw Error('PC에서 로컬 웹앱을 실행하세요.');
+  if (!local || reader !== true || !Object.hasOwn(cli,id)) throw Error('PC에서 로컬 웹앱을 실행하세요.');
   const request = {provider:id,action,prompt};
   if (action==='generate') {
     request.model=config.override; request.effort=config.effort;
@@ -34,12 +35,11 @@ async function callCLI(id, action, prompt, signal, config, images = []) {
   }
   let res;
   try {
-    res = await fetch(pagesBridge + '/api/local-ai', {method:'POST',mode:pagesBridge?'cors':'same-origin',redirect:'error',cache:'no-store',credentials:'omit',signal,
+    res = await fetch('/api/local-ai', {method:'POST',mode:'same-origin',redirect:'error',cache:'no-store',credentials:'omit',signal,
       headers:{'Content-Type':'application/json','X-Study-Client':'local-web'},body:JSON.stringify(request)});
   } catch { throw Object.assign(Error('이 PC의 로컬 웹앱 서버를 확인하세요.'), {uncertain:action==='generate'}); }
   if (!res.ok) throw Error(res.status === 413 ? '보낼 글이나 그림을 줄여 주세요.' : '로컬 서버가 연결 요청을 처리하지 못했어요.');
   const body = await res.json();
-  if (probing && !Object.hasOwn(cliMessages, body?.state)) throw Error('PC 실행기 응답을 확인하세요.');
   if (action !== 'generate') return Object.hasOwn(cliMessages,body.state) ? body.state : 'unknown';
   if (body.state !== 'answered' || typeof body.text !== 'string' || !body.text.trim()) {
     if (['signin','missing','other','unknown','pending'].includes(body.state)) {
@@ -86,7 +86,7 @@ export function aiConfig() {
   const isGem = provider === 'gemini';
   return {
     provider, route, effort, name: labels[provider],
-    label: isGem ? 'Gemini' : 'DeepSeek · OpenCode Console',
+    label: isGem ? 'Gemini' : goRelay ? 'DeepSeek · OpenCode Go' : 'DeepSeek · OpenCode Console',
     model: isGem ? geminiModel() : $('#opencode-model').value,
   };
 }
@@ -95,8 +95,8 @@ let loginTimer, loginJob, returnFocus, verifyRevision=0, inFlight=false, reader=
 // 이 PC 실행기(serve.py)가 응답할 때만 구독·OpenCode 경로를 보인다. 임의의 localhost 정적 서버는 제외한다.
 function available(id) {
   if (id==='gemini') return true;
-  if (id==='opencode') return hostedConsole || reader===true;
-  return Object.hasOwn(cli,id) && reader===true && Object.hasOwn(cliStates,id) && !gone.includes(cliStates[id]);
+  if (id==='opencode') return hostedConsole || (local && reader===true);
+  return Object.hasOwn(cli,id) && local && reader===true && Object.hasOwn(cliStates,id) && !gone.includes(cliStates[id]);
 }
 function paintChoices() {
   let count=0;
@@ -105,32 +105,25 @@ function paintChoices() {
     b.hidden=!on; count+=on;
   }
   $('#ai-choices').hidden=count<2;
-  $('#ai-bridge-hint').hidden=!pagesBridge || reader!==false;
 }
 // 열 때마다 상태만 묻는다. 모델 호출이나 로그인은 하지 않는다.
 async function probe() {
-  if (!local && !pagesBridge) return;
+  if (!local) return;
   probeJob?.abort();
   const job=probeJob=new AbortController();
-  if (local && reader!==true) {
+  if (reader!==true) {
     try {
       const res=await fetch('/', {method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal:job.signal});
       reader=res.ok && res.headers.get('X-Study-Reader')==='local-web';
     } catch { reader=false; }
   }
   if (job!==probeJob) return;
-  // 공개판은 상태 요청 자체로 실행기를 확인한다. 키·교안·로그인 요청은 보내지 않는다.
-  const timer=pagesBridge && setTimeout(()=>job.abort(),5000);
-  if (reader || pagesBridge) {
-    const states=await Promise.all(Object.keys(cli).map(async id=>{
-      try { return [id,await callCLI(id,'status','',job.signal)]; }
-      catch { return [id,'offline']; }
-    }));
-    clearTimeout(timer);
-    if (job!==probeJob) return;
-    Object.assign(cliStates,Object.fromEntries(states));
-    if (pagesBridge) reader=states.some(([,state])=>state!=='offline');
-  }
+  if (reader) await Promise.all(Object.keys(cli).map(async id=>{
+    let state;
+    try { state=await callCLI(id,'status','',job.signal); } catch { state='offline'; }
+    if (job===probeJob && !job.signal.aborted) cliStates[id]=state;
+  }));
+  if (job!==probeJob) return;
   probeJob=null;
   paintChoices();
   // 사라진 제공자를 선택된 채로 두지 않는다. 저장된 선택은 그대로 두어 다시 설치하면 돌아온다.
@@ -426,7 +419,8 @@ export function mountAI() {
     $('#ai-intro').hidden=true; $('#ai-public').hidden=false;
     if (hostedConsole) {
       $('#ai-hosted-note').textContent='Gemini 또는 DeepSeek를 선택하세요.';
-      $('#opencode-scope').textContent='이 창의 키와 글을 로그인한 웹 서버를 거쳐 OpenCode로 보내요. 그림은 보내지 않아요.';
+      $('#opencode-scope').textContent=goRelay?'OpenCode Go 구독 키는 이 창에서만 써요. 중계 서버를 거쳐 OpenCode로 글만 보내고, 키와 글은 저장하지 않아요.':'이 창의 키와 글을 로그인한 웹 서버를 거쳐 OpenCode로 보내요. 그림은 보내지 않아요.';
+      if (goRelay) {$('label[for=opencode-key]').textContent='OpenCode Go API 키';$('#opencode-billing').textContent='OpenCode Go 구독 한도 안에서 사용돼요.';}
     }
     remember.disabled=true; remember.closest('label').hidden=true;
     for (const s of $$('[data-ai-provider]')) {
