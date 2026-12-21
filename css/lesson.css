@@ -60,6 +60,14 @@
 #api-scope, #busy, #result { text-align:center; }
 #busy, #result { padding:clamp(24px,8vh,84px) 0; }
 #result h2 { margin-bottom:8px; }
+#work-deferred, #retry-panel { border-left:3px solid #b86a14; background:#fff7ec; padding:12px 16px; margin:16px 0; text-align:left; color:#643900; word-break:keep-all; overflow-wrap:anywhere; }
+#work-deferred, #retry-info { font-size:.96rem; line-height:1.6; }
+#retry-panel .quiet { margin:6px 0 12px; }
+#retry-pages { width:100%; min-height:48px; border:1px solid var(--accent); color:var(--accent); background:white; white-space:normal; }
+#retry-pages:hover { background:var(--accent-wash); }
+#retry-panel[hidden], #work-deferred[hidden] { display:none; }
+#result[data-pending] .ready-icon { color:#864700; background:#fff1da; }
+#result[data-pending] { padding:clamp(18px,4vh,40px) 0 12px; }
 .lead strong { color:var(--accent); font-weight:650; }
 #result-scope { margin:18px 0 24px; white-space:pre-line; text-wrap:balance; line-height:1.7; }
 #busy { text-align:left; max-width:560px; margin:auto; font-variant-numeric:tabular-nums; }
@@ -75,7 +83,21 @@
 #original-only { width:18px; height:18px; flex-shrink:0; accent-color:var(--accent); }
 #work-step, #work-note, #resume-info, #text-limit, #api-scope, #error, #lesson-title { word-break:keep-all; overflow-wrap:anywhere; }
 #api-run { white-space:normal; }
-#error { padding:12px; background:#fff1ed; color:#85240d; font-size:.96rem; margin-top:18px; border-radius:6px; }
+#error, #open-error { padding:12px 14px; background:#fff1ed; color:#85240d; font-size:.96rem; margin-block:12px; border-radius:6px; scroll-margin-top:88px; }
+#recover { margin-top:16px; padding:14px 16px; background:var(--accent-wash); border-left:3px solid var(--accent); font-size:.96rem; }
+#recover-info, #download-info { white-space:pre-line; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; }
+#recover-use, #recover-drop { min-height:44px; margin:8px 10px 0 0; }
+#recover-use { background:white; border:1px solid var(--accent); color:var(--accent); }
+#save-progress { width:100%; min-height:52px; margin-top:18px; font-weight:700; font-size:1.04rem; border-radius:7px; white-space:normal; }
+#busy #partial { margin-top:12px; }
+#busy #partial:not([hidden]) ~ #save-progress { color:var(--accent); background:white; border:1px solid var(--accent); }
+#partial[hidden], #save-progress[hidden], #recover[hidden], #progress-hint[hidden] { display:none; }
+#progress-hint { word-break:keep-all; }
+#partial-status { white-space:pre-line; }
+#partial-rebuild { min-height:44px; max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+#open-error { margin:18px 0; }
+#pick-pages button,.pager button { min-height:44px; }
+.pager button { width:44px; }
 .result-line { position:relative; height:6px; max-width:280px; margin:14px auto 0; border-radius:3px; background:#d9d9d9; }
 .result-line i { position:absolute; inset:0 auto 0 0; width:calc(var(--p,1) * 100%); border-radius:3px 0 0 3px; background:var(--accent); }
 .result-line i::after { content:''; position:absolute; right:-2px; top:-8px; bottom:-8px; width:3px; border-radius:1.5px; background:var(--accent); }
@@ -103,7 +125,7 @@
 #ai-settings #ai-choices { margin:0 0 18px; }
 /* Balanced row for however many choices are available (3 -> one row of 3, not 2+1). */
 #ai-settings #ai-choices.seg { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
-#ai-settings .seg__btn.is-on, #ai-settings .seg__btn[aria-selected='true'] { background:var(--accent-tint); border-color:var(--accent); color:var(--accent); }
+#ai-settings .seg__btn.is-on, #ai-settings .seg__btn[aria-pressed='true'] { background:var(--accent-tint); border-color:var(--accent); color:var(--accent); }
 /* Model/status text only inside the opened details, never on the first view. */
 #ai-settings .ai-done .ai-badge { display:none; }
 #ai-settings #gemini-selected { display:none; }

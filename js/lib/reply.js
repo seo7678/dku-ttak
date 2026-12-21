@@ -181,10 +181,13 @@ export function refType(r) {
   return null;
 }
 
-function normRefs(r) {
+function normRefs(r, strict=false) {
   if (r == null) return [];
-  const arr = Array.isArray(r) ? r : String(r).split(/[,\s]+/);
-  return [...new Set(arr.map(refKey).filter(Boolean))];
+  const arr = Array.isArray(r) ? r : String(r).trim().split(/[,\s]+/);
+  const keys=arr.map(refKey);
+  // 문항의 섞인 출처에서 잘못된 것만 지우면 나머지가 인쇄 근거처럼 보일 수 있다.
+  if (strict && keys.includes(null))return [];
+  return [...new Set(keys.filter(Boolean))];
 }
 
 function normStatement(item, sectionDefault) {
@@ -199,6 +202,7 @@ function normStatement(item, sectionDefault) {
   const aiFlag = item.ai_guess === true || item['ai_추정'] === true || item.ai === true;
   let source = aiFlag ? 'ai' : normalizeSource(pick(item, 'source'), refs, sectionDefault);
   const st = { text, source, refs };
+  if (item.uncertain === true) st.uncertain = true;
   if (typeof item.lead === 'string' && item.lead.trim()) st.lead=item.lead.trim();
   if (source==='ai' && item.detail===true) st.detail=true;
   const quote = pick(item, 'quote');
@@ -218,10 +222,10 @@ const QTYPES = ['예측', '개념', '계산'];
  * Normalize any reasonable reply object to:
  * { slides:[{slide,title,coverage,summary[],notes[],emphasis[],pitfalls[]}], questions:[{slide,type,question,answer,refs}], course, week }
  */
-export function normalizeGuide(raw) {
+export function normalizeGuide(raw, {allowEmptySlides=false}={}) {
   if (!raw || typeof raw !== 'object') throw new ReplyError('JSON 형식이 복습 노트 형식이 아니에요.', '프롬프트의 스키마대로 다시 요청해 주세요.');
   const slidesRaw = pick(raw, 'slides');
-  if (!Array.isArray(slidesRaw) || !slidesRaw.length) {
+  if (!Array.isArray(slidesRaw) || (!allowEmptySlides && !slidesRaw.length)) {
     throw new ReplyError('JSON 안에 "slides" 목록이 없어요.', 'AI에게 "스키마의 slides 배열을 포함해서 다시"라고 요청해 주세요.');
   }
   const slides = [];
@@ -231,6 +235,7 @@ export function normalizeGuide(raw) {
     slides.push({
       slide: no,
       ...(['cover', 'divider', 'unreadable'].includes(s.kind) ? {nonContent:s.kind} : {}),
+      ...(s.review===true ? {review:true} : {}),
       title: String(pick(s, 'title') ?? '').trim(),
       ...(typeof s.stage==='string' ? {stage:s.stage.trim()} : {}),
       ...(typeof s.flow==='string' ? {flow:s.flow.trim()} : {}),
@@ -241,7 +246,7 @@ export function normalizeGuide(raw) {
       pitfalls: normList(pick(s, 'pitfalls'), 'ai'),
     });
   }
-  if (!slides.length) throw new ReplyError('slides 안에 쪽 번호(slide)가 있는 항목이 없어요.', '각 항목에 "slide": 숫자 가 있어야 해요.');
+  if (!slides.length && !allowEmptySlides) throw new ReplyError('slides 안에 쪽 번호(slide)가 있는 항목이 없어요.', '각 항목에 "slide": 숫자 가 있어야 해요.');
   slides.sort((a, b) => a.slide - b.slide);
 
   const qRaw = pick(raw, 'questions');
@@ -249,14 +254,14 @@ export function normalizeGuide(raw) {
     .map((q) => {
       const question = String(pick(q, 'question') ?? '').trim();
       const answer = String(pick(q, 'answer') ?? '').trim();
-      if (!question || !answer) return null;
+      if (!question || !answer || q.uncertain === true || q.review === true) return null;
       const t = String(pick(q, 'type') ?? '').trim();
       return {
         slide: Number(String(pick(q, 'slide') ?? '').replace(/[^\d]/g, '')) || null,
         type: QTYPES.find((x) => t.includes(x)) || '개념',
         question,
         answer,
-        refs: normRefs(pick(q, 'refs')),
+        refs: normRefs(pick(q, 'refs'),true),
       };
     })
     .filter(Boolean);
@@ -271,5 +276,5 @@ export function normalizeGuide(raw) {
 
 /** One call: dirty text → normalized guide. */
 export function parseReply(text, opts) {
-  return normalizeGuide(extractJson(text, opts));
+  return normalizeGuide(extractJson(text, opts),opts);
 }

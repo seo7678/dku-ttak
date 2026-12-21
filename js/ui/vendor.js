@@ -21,7 +21,7 @@ export function loadPdfjs() {
 /** Open a PDF File with pdf.js. Fails loudly (instead of hanging) if the worker cannot start. */
 export async function openDoc(file) {
   const lib = await loadPdfjs();
-  const data = new Uint8Array(await file.arrayBuffer());
+  const data = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const task = lib.getDocument({
     data,
     isEvalSupported: false,
@@ -40,21 +40,32 @@ export async function openDoc(file) {
   return Promise.race([task.promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+async function paintPage(page, viewport, width, height, signal, transform = null) {
+  signal?.throwIfAborted();
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  try {
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    const task = page.render({ canvasContext: ctx, viewport, transform });
+    const stop = () => task.cancel();
+    signal?.addEventListener('abort', stop, { once: true });
+    try { await task.promise; } finally { signal?.removeEventListener('abort', stop); }
+    signal?.throwIfAborted();
+    return c;
+  } catch (err) {
+    c.width = c.height = 1;
+    throw err;
+  }
+}
+
 /** Render one page onto a white canvas `width` px wide (height from the page ratio, or forced to `height`). */
 async function renderPage(page, width, height, signal) {
   const base = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: width / base.width });
-  const c = document.createElement('canvas');
-  c.width = Math.round(vp.width);
-  c.height = Math.round(vp.height);
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, c.width, c.height);
-  signal?.throwIfAborted();
-  const task=page.render({ canvasContext: ctx, viewport: vp });
-  const stop=()=>task.cancel();
-  signal?.addEventListener('abort',stop,{once:true});
-  try {await task.promise;} finally {signal?.removeEventListener('abort',stop);}
+  const c = await paintPage(page, vp, Math.round(vp.width), Math.round(vp.height), signal);
   if (!height || height === c.height) return c;
   // Annotated exports sometimes have a slightly different page box: resample to the clean page's size.
   const out = document.createElement('canvas');
@@ -94,47 +105,155 @@ export async function renderGrayPages(file, { width = 320, sizes = null, onProgr
   return out;
 }
 
-/** 선택한 원본 쪽을 필기와 함께 JPEG로 렌더링한다. */
-export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, maxEncoded = Infinity, onProgress, signal } = {}) {
-  const doc = await openDoc(file);
+// Only discard large, exactly opaque-white outer margins. Scan strips rather than
+// copying a second full-size bitmap. Even a single faint pixel expands the box.
+function detailBox(c) {
+  const { width: w, height: h } = c;
+  const ctx = c.getContext('2d');
+  let left = w, right = 0, top = h, bottom = 0;
+  for (let y = 0; y < h; y += 128) {
+    const { data } = ctx.getImageData(0, y, w, Math.min(128, h - y));
+    const pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+    for (let i = 0; i < pixels.length; i++) {
+      if (pixels[i] === 0xffffffff) continue;
+      const x = i % w, row = y + Math.floor(i / w);
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, row);
+      bottom = row + 1;
+    }
+    if (right && (right - left) * (bottom - top) > w * h * .6) return null;
+  }
+  if (!right) return null;
+  const pad = Math.ceil(Math.min(w, h) * .02);
+  const x = Math.max(0, left - pad), y = Math.max(0, top - pad);
+  return { x, y, width: Math.min(w, right + pad) - x, height: Math.min(h, bottom + pad) - y };
+}
+
+// Round dimensions outward, including on rotated pages. Leave one row/column of
+// headroom for rounding within the 6.4 MP budget.
+function fitScale({ width, height }, maxWidth) {
+  return Math.min(maxWidth / width, 3072 / height, Math.sqrt(6390000 / (width * height)));
+}
+
+async function renderEnhanced(page, signal) {
+  const scale = fitScale(page.getViewport({ scale: 1 }), 2160);
+  const vp = page.getViewport({ scale });
+  const full = await paintPage(page, vp, Math.min(2160, Math.ceil(vp.width)), Math.min(3072, Math.ceil(vp.height)), signal);
+  let box;
+  try {
+    box = detailBox(full);
+  } catch (err) {
+    full.width = full.height = 1;
+    throw err;
+  }
+  const zoom = box && Math.min(2, fitScale(box, 2880));
+  if (!box || zoom < 1.2) return full;
+  full.width = full.height = 1;
+  // Repaint the same PDF page at the new scale, not an enlarged JPEG. Canvas
+  // clipping removes only the verified margins; there is no inset or duplication.
+  return paintPage(page, page.getViewport({ scale: scale * zoom }),
+    Math.ceil(box.width * zoom), Math.ceil(box.height * zoom), signal,
+    [1, 0, 0, 1, -box.x * zoom, -box.y * zoom]);
+}
+
+function encodePage(c, quality, limit, enhance, signal) {
+  let data;
+  for (const q of enhance ? [.93, .85, .76, .66] : [quality, .80, .70, .60]) {
+    signal?.throwIfAborted();
+    data = c.toDataURL('image/jpeg', q).split(',')[1];
+    if (!data || data.length <= limit) return data;
+  }
+  if (!enhance) return null;
+  // No further PDF renders for unusually noisy scans. Resize from the source.
+  const smaller = document.createElement('canvas');
+  try {
+    let factor = 1;
+    for (let i = 0; i < 3; i++) {
+      signal?.throwIfAborted();
+      factor *= Math.min(.85, .9 * Math.sqrt(limit / data.length));
+      smaller.width = Math.max(1, Math.floor(c.width * factor));
+      smaller.height = Math.max(1, Math.floor(c.height * factor));
+      const ctx = smaller.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(c, 0, 0, smaller.width, smaller.height);
+      data = smaller.toDataURL('image/jpeg', .72).split(',')[1];
+      if (!data || data.length <= limit) return data;
+    }
+    return null;
+  } finally {
+    smaller.width = smaller.height = 1;
+  }
+}
+
+/** One JPEG per selected original. A supplied pdfDoc remains caller-owned. */
+export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, maxEncoded = Infinity, onProgress, signal, pdfDoc, enhance = false } = {}) {
+  signal?.throwIfAborted();
+  const doc = pdfDoc ?? await openDoc(file);
+  const limit = enhance ? Math.min(maxEncoded, 2 * 1024 * 1024) : maxEncoded;
   const out = [];
   try {
     const want = pageNumbers.filter((p) => p >= 1 && p <= doc.numPages);
     for (const [k, p] of want.entries()) {
-      const page = await doc.getPage(p);
       signal?.throwIfAborted();
-      const size = page.getViewport({scale:1});
-      const target = Number.isFinite(maxEncoded) ? Math.min(width, Math.ceil(2400*size.width/size.height)) : width;
-      const c = await renderPage(page, target, null, signal);
+      const page = await doc.getPage(p);
+      let c;
       try {
-        let data = c.toDataURL('image/jpeg', quality).split(',')[1];
-        for (const q of [.80,.70,.60]) {
-          if (!data || data.length <= maxEncoded) break;
-          data = c.toDataURL('image/jpeg', q).split(',')[1];
+        signal?.throwIfAborted();
+        if (enhance) {
+          c = await renderEnhanced(page, signal);
+        } else {
+          const size = page.getViewport({ scale: 1 });
+          const target = Number.isFinite(maxEncoded) ? Math.min(width, Math.ceil(2400 * size.width / size.height)) : width;
+          c = await renderPage(page, target, null, signal);
         }
-        if (!data || data.length>maxEncoded) throw Error(`${p}쪽 이미지를 준비하지 못했어요. 다른 쪽에 섞거나 빼지 않고 멈췄어요.`);
-        out.push({page:p,mimeType:'image/jpeg',data});
+        const data = encodePage(c, quality, limit, enhance, signal);
+        if (!data || data.length > limit) throw Error(`${p}쪽 이미지를 준비하지 못했어요. 다른 쪽에 섞거나 빼지 않고 멈췄어요.`);
+        out.push({ page: p, mimeType: 'image/jpeg', data });
       } finally {
-        c.width=c.height=1;
+        if (c) c.width = c.height = 1;
         page.cleanup();
       }
       onProgress?.(k + 1, want.length);
     }
   } finally {
-    await doc.destroy();
+    if (!pdfDoc) await doc.destroy();
   }
   return out;
 }
 
 /** Extract per-page text. Items on the same line are joined without inserting spaces inside Korean words. */
-export async function extractPdfPages(file, onProgress, { marks, signal } = {}) {
-  const doc = await openDoc(file);
+export async function extractPdfPages(file, onProgress, { marks, signal, pdfDoc } = {}) {
+  signal?.throwIfAborted();
+  const doc = pdfDoc ?? await openDoc(file);
   const pages = [];
   try {
-  for (let i = 1; i <= doc.numPages; i++) {
-    signal?.throwIfAborted();
-    const page = await doc.getPage(i);
-    const tc = await page.getTextContent();
+    for (let i = 1; i <= doc.numPages; i++) {
+      signal?.throwIfAborted();
+      const page = await doc.getPage(i);
+      try {
+        signal?.throwIfAborted();
+        const tc = await page.getTextContent();
+        signal?.throwIfAborted();
+        pages.push(pageText(tc));
+        if (marks) {
+          let mark = '';
+          try { mark = await pageMark(page); } catch { /* optional hint */ }
+          signal?.throwIfAborted();
+          marks.push(mark);
+        }
+        onProgress?.(i, doc.numPages);
+      } finally {
+        page.cleanup();
+      }
+    }
+    return pages;
+  } finally {
+    if (!pdfDoc) await doc.destroy();
+  }
+}
+
+function pageText(tc) {
     let out = '';
     let lastY = null;
     let lastEnd = null;
@@ -155,15 +274,7 @@ export async function extractPdfPages(file, onProgress, { marks, signal } = {}) 
         lastEnd = x + (it.width || 0);
       }
     }
-    pages.push(out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim());
-    if (marks) {
-      try { marks.push(await pageMark(page)); } catch { marks.push(''); }
-    }
-    onProgress?.(i, doc.numPages);
-    page.cleanup();
-  }
-  return pages;
-  } finally { await doc.destroy(); }
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim();
 }
 
 // Native annotations are useful evidence. Flattened paths are only a weak hint:

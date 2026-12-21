@@ -41,14 +41,14 @@ function decoration(p) {
     text(tag,right-3,19,8,muted,false,'right');
     for(let i=0;i<52;i++)pdf.setFillColor(...mix('#ffffff',color,.105*(1-i/52))).rect(left+i*width/52,24,width/52+.02,6.5,'F');
     pdf.setFillColor(color).rect(left,24,.88,6.5,'F');
-    const head='흐름  '+['①','②','③','④','⑤','⑥'][stage%6]+' '+p.fit(prose(s.stage)||'수업의 흐름',48,8.1,true);
+    const head=`흐름 ${stage+1} · `+p.fit(prose(s.stage)||'수업의 흐름',48,8.1,true);
     text(head,left+3.6,28.2,8.1,tint,true);
     const sx=left+5.2+p.width(head,8.1,true);
     text(p.fit('› '+(prose(s.flow)||prose(s.title)),right-sx-2,8.1),sx,28.2,8.1,ink);
   }
-  function ruled(start,top,color){
-    for(let y=272;y>=start+3;y-=7) line(y<top-2?left:left+col+5,y,right,rule,.14);
-    const w=pill('핵심해설',left,top,color);
+  function ruled(start,top,height,color,label='핵심해설'){
+    for(let y=270;y>=start+3;y-=7) line(y>=top+height+12?left:left+col+5,y,right,rule,.14);
+    const w=pill(label,left,top,color);
     line(left+w+1.8,top+4.1,left+col,'#'+mix('#ffffff',color,.42).map(v=>v.toString(16).padStart(2,'0')).join(''),.18);
   }
   return {header,ruled,rainbow};
@@ -97,8 +97,8 @@ function original(p,shot){
   return y+h+2;
 }
 function parts(e){
-  const lead=prose(e.lead) || (e.kind==='slide'?'교안에서':e.kind==='note'?'손필기에서':'이유를 짚어 보면');
-  const refs=e.refs.map(r=>r.replace(/^(?:ink-p|pan-p|P)/,'p.')).join(' · ');
+  const lead=prose(e.lead) || (e.kind==='slide'?'교안에서':e.kind==='note'?'대조할 내용':'이유를 짚어 보면');
+  const refs=e.refs.map(r=>r.replace(/^P/,'p.').replace(/^ink-p/,'이미지 p.').replace(/^pan-p/,'판서본 p.')).join(' · ');
   return [{text:lead+' ',bold:true},{text:'— '+prose(e.text)+' '},{text:`[${e.label} ${refs}]`,color:muted,scale:.79,keep:true}];
 }
 function paragraphRows(p,e,w,pt){return p.rows(parts(e),w,pt);}
@@ -117,7 +117,8 @@ function arrange(p,brief,max){
   }
   return result;
 }
-export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
+export async function exportLesson(file,doc,{signal,onProgress=()=>{},pdfDoc}={}){
+  signal?.throwIfAborted();
   const scope=workbookScope(doc,{includedPages:doc.scopeIndices});
   const {slides,questions}=scope;
   const p=await paper(),{pdf,text,fit,line,drawRow}=p,{header,ruled,rainbow}=decoration(p);
@@ -132,14 +133,20 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
     links.push({from:pageNo(),to,x:x-.5,y:y-3.6,w:p.width(label,size,true)+1});
   }
   function footer(){text(fit(meta,79,7.6)+'   ·   '+pageNo(),105,288.4,7.6,muted,false,'center');}
-  const input=await openDoc(file);
+  signal?.throwIfAborted();
+  const input=pdfDoc??await openDoc(file);
   try{
     for(const [i,s] of slides.entries()){
       signal?.throwIfAborted();onProgress(i+1,slides.length);
+      signal?.throwIfAborted();
       const n=s.slide,stage=groups.get(s.stage);
-      if(i)pdf.addPage();mark(`P${n}`,pageNo());header(s,meta,stage);
+      const guide={cover:'표지',divider:'구분 페이지',unreadable:'판독 불가',pending:'해설 보류'}[s.nonContent];
+      if(i)pdf.addPage();mark(`P${n}`,pageNo());
+      const flow=s.nonContent==='pending'?'원본 보존 · 해설 없이 수록':s.nonContent==='unreadable'?'원본 확인 필요':'선택 범위 안내';
+      header(guide?{slide:n,title:guide,stage:guide,flow}:s,meta,stage);
       const src=await input.getPage(n);let end;
       try{
+        signal?.throwIfAborted();
         const size=src.getViewport({scale:1});
         const shot=await captureWorkbookPage(src,{width:Math.min(1800,2100*size.width/size.height),signal});
         signal?.throwIfAborted();
@@ -149,8 +156,9 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
       const {brief,more}=materials(s,scope);
       const {groups:blocks,height,rest}=arrange(p,brief,bottom-end-17);
       const extra=[...rest,...more];
-      const top=bottom-height-7-(extra.length?6.5:0);
-      ruled(end,top,colorAt(stage));
+      // 해설을 원본 직후에 두고, 그 아래는 전폭 필기 공간으로 남긴다.
+      const top=end+4;
+      ruled(end,top,height,colorAt(stage),guide?'원본 안내':s.review?'핵심해설 · 판독 불확실한 부분 제외':undefined);
       let y=top+10;
       for(const b of blocks){for(const row of b.rows){drawRow(row,left,y);y+=b.step;}y+=1.2;}
       if(extra.length){
@@ -161,7 +169,8 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
       if(q>=0) jump(`손풀이 ${q+1}번  →`,165,277.6,'q'+q,8.6);
       footer();
     }
-  }finally{await input.destroy();}
+  }finally{if(pdfDoc==null)await input.destroy();}
+  signal?.throwIfAborted();
   let y,part;
   function begin(title,bookmark){
     signal?.throwIfAborted();pdf.addPage();rainbow();
@@ -176,7 +185,15 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
     const start=pageNo();
     const labelRow=(continuing=false)=>{jump(label+(continuing?' · 계속':''),left,y,target,9.6);y+=7;};
     labelRow();
-    for(const row of rows){if(y>bottom-6){begin(part);labelRow(true);}drawRow(row,left,y);y+=step;}
+    for(const [i,row] of rows.entries()){
+      // 짧은 문단의 마지막 한 줄만 다음 장으로 밀리지 않도록 두 줄을 함께 넘긴다.
+      const lastPair=row.length && rows[i+1]?.length && !rows[i+2]?.length;
+      if(y>bottom-6 || (lastPair && y+step>bottom-6)){
+        begin(part);labelRow(true);
+        if(!row.length)continue;
+      }
+      drawRow(row,left,y);y+=step;
+    }
     if(space && y+space+6>bottom){begin(part);labelRow(true);}
     for(let j=0;j<space;j+=7){y+=7;line(left,y,right);}
     y+=7;return start;
@@ -206,5 +223,6 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{}}={}){
   }
   pdf.setPage(1);const blob=pdf.output('blob');
   if(!blob.size || await blob.slice(0,5).text()!=='%PDF-')throw Error('PDF를 저장하지 못했어요.');
-  return {blob,pages:pageNo(),body:slides.length,details:appendix.length,questions:questions.length};
+  signal?.throwIfAborted();
+  return {blob,pages:pageNo(),body:slides.length,details:appendix.length,questions:questions.length,substitutions:[...p.substitutions]};
 }

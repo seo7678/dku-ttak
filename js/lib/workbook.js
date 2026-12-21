@@ -49,6 +49,7 @@ export function workbookScope(doc, { includedPages, excludedPages } = {}) {
 
 /** Capture the displayed PDF page including embedded ink/highlight annotations. */
 export async function captureWorkbookPage(page, {width=1600, kind='base', ocr, signal}={}) {
+  signal?.throwIfAborted();
   if (!positive(width)) throw Error('원본 이미지 너비가 올바르지 않습니다.');
   const size = page.getViewport({scale:1});
   const viewport = page.getViewport({scale:width/size.width});
@@ -58,12 +59,31 @@ export async function captureWorkbookPage(page, {width=1600, kind='base', ocr, s
   signal?.throwIfAborted();
   const task=page.render({canvasContext:canvas.getContext('2d'),viewport,background:'#fff',annotationMode:1});
   const cancel=()=>task.cancel();signal?.addEventListener('abort',cancel,{once:true});
-  try {await task.promise;} finally {signal?.removeEventListener('abort',cancel);}
-  return {canvas,viewport,textContent:await page.getTextContent(),kind,ocr,pageNumber:page.pageNumber};
+  try {
+    try {await task.promise;} finally {signal?.removeEventListener('abort',cancel);}
+    signal?.throwIfAborted();
+    const textContent=await page.getTextContent();
+    signal?.throwIfAborted();
+    return {canvas,viewport,textContent,kind,ocr,pageNumber:page.pageNumber};
+  } catch(error) {
+    canvas.width=canvas.height=1;
+    signal?.throwIfAborted();
+    throw error;
+  }
+}
+
+function guideEntry(slide,scope){
+  const entry={kind:'slide',label:'원본',refs:['P'+slide.slide]};
+  if(slide.nonContent==='pending')return {...entry,lead:'해설 보류',text:'근거가 분명한 핵심 해설을 받지 못해 원본과 필기를 그대로 실었습니다. 웹에서 보류한 쪽만 다시 요청할 수 있습니다.'};
+  if(slide.nonContent==='unreadable')return {...entry,lead:'판독 불가',text:'내용을 판독할 수 없어 해설을 덧붙이지 않았습니다. 위 원본을 직접 확인하세요.'};
+  const pages=scope.slides??[slide],index=pages.findIndex(s=>s.slide===slide.slide);
+  const range=pages.length===1 ? `${slide.slide}쪽` : `첫 쪽 ${pages[0].slide}쪽 · 마지막 쪽 ${pages.at(-1).slide}쪽`;
+  return {...entry,lead:'선택 범위',text:`${range} · 선택한 ${pages.length}쪽 중 ${index+1}번째입니다. 위쪽의 p. 번호는 원본 교안의 쪽수입니다.`};
 }
 
 // Give the panel to the actual class materials first. Keep explanatory prose distinct.
 export function materials(slide,scope) {
+  if(['cover','divider','unreadable','pending'].includes(slide.nonContent))return {brief:[guideEntry(slide,scope)],more:[]};
   const entries=[],seen=new Set();
   const labels={slide:'교안',note:'필기',ai:'AI 해설'};
   for (const k of ['summary','notes','pitfalls']) for (const s of list(slide[k])) {
@@ -71,10 +91,12 @@ export function materials(slide,scope) {
     if (!text || seen.has(text) || lectureClaim.test(text) || s.check==='downgraded' || !scope.allowedRefs(s.refs)) continue;
     const kind=s.source;
     if (!Object.hasOwn(labels,kind)) continue;
-    const label=s.check==='unverified'?'원본 대조':labels[kind];
+    const refs=[...new Set(s.refs)];
+    const imageNote=kind==='note' && refs.some(ref=>/^ink-p\d+$/u.test(ref));
+    const label=s.check==='unverified'?(imageNote?'필기 판독 · 원본 대조':'원본 대조'):imageNote?'필기 판독 · 대조 필요':labels[kind];
     const lead=cleanLine(s.lead);
     const detail=kind==='ai' && (s.detail || k==='pitfalls' || (!lead && entries.some(e=>e.kind==='ai')));
-    entries.push({kind,label,lead:lectureClaim.test(lead)?'':lead,text,refs:s.refs,detail});seen.add(text);
+    entries.push({kind,label,lead:lectureClaim.test(lead)?'':lead,text,refs,detail});seen.add(text);
   }
   const written=entries.find(e=>e.kind==='note');
   const source=entries.find(e=>e.kind==='slide');

@@ -51,6 +51,11 @@
     <section id="lesson" hidden aria-labelledby="lesson-title">
       <div class="file-line"><h1 id="lesson-title">교안 읽는 중</h1><button id="replace" class="link-btn" type="button">파일 바꾸기</button></div>
       <div id="range-panel" hidden>
+        <div id="recover" hidden>
+          <p id="recover-info"></p>
+          <button class="btn" type="button" id="recover-use">이전 작업 불러오기</button>
+          <button class="link-btn" type="button" id="recover-drop">기록 지우기</button>
+        </div>
         <div class="paper" id="preview"><canvas id="preview-canvas" role="img" aria-label="교안 원본 미리보기"></canvas><span id="preview-label"></span></div>
         <div class="range-row">
           <label for="last-page">어디까지 배웠나요?</label>
@@ -70,6 +75,7 @@
           <label class="check"><input type="checkbox" id="original-only" /> <span id="original-label"></span></label>
         </div>
         <p id="resume-info" hidden></p>
+        <p id="error" role="alert" tabindex="-1" hidden></p>
         <div id="partial" hidden>
           <a class="btn btn--primary" id="partial-download" download hidden></a>
           <p id="partial-status" class="quiet" role="status"></p>
@@ -84,6 +90,9 @@
         <progress id="meter" aria-label="현재 단계 진행률"></progress>
         <div id="work-info"><span id="work-count"></span><span id="work-time"></span></div>
         <p id="work-note" class="quiet"></p>
+        <p id="work-deferred" role="status" hidden></p>
+        <button id="save-progress" class="btn btn--primary" type="button" hidden></button>
+        <p id="progress-hint" class="quiet" hidden></p>
         <button id="cancel" type="button" class="link-btn">중단</button>
       </div>
       <div id="result" hidden>
@@ -91,13 +100,19 @@
         <h2>해설지가 준비됐어요.</h2><div class="result-line" id="result-line" aria-hidden="true"><i></i></div><p id="result-scope"></p>
         <a id="download" class="btn btn--primary" download>해설지 PDF 받기</a>
         <p class="quiet" id="download-info"></p>
+        <div id="retry-panel" hidden>
+          <p id="retry-info" role="status"></p>
+          <p id="retry-cost" class="quiet"></p>
+          <button id="retry-pages" class="btn" type="button" aria-describedby="retry-info retry-cost">보류한 쪽만 다시 만들기</button>
+        </div>
         <button type="button" class="link-btn" id="edit-range">범위 다시 고르기</button>
       </div>
     </section>
-    <p id="error" role="alert" hidden></p>
+    <p id="open-error" role="alert" hidden></p>
     <details id="privacy"><summary>내 자료는 어떻게 처리되나요?</summary>
-      <p>PDF 파일은 이 탭에서 열어요. 해설을 만들 때 선택한 쪽과 과목·주차만 전송해요. Gemini와 OpenCode Go의 DeepSeek V4.1 Flash에는 글과 함께 그림·손필기가 보이는 페이지 전체를 이미지로 보내요. V4 Pro에는 글만 보내요. 무료 이용 시 서비스 개선에 쓰일 수 있으니 비공개 자료와 개인정보는 보내지 마세요.</p>
-      <p>원본은 바꾸지 않아요. 파일을 바꾸거나 새로고침하면 이 화면의 교안과 결과가 사라져요. PDF에 있던 글자와 새로 만든 글은 검색할 수 있지만 이미지로만 남은 글씨는 인식되지 않을 수 있어요.</p>
+      <p>PDF 파일은 이 탭에서 열어요. 해설을 만들 때 선택한 쪽과 과목·주차만 전송해요. Gemini와 OpenCode Go의 DeepSeek V4.1 Flash에는 글과 함께 그림·손필기가 보이는 쪽별 이미지를 보내요. Flash는 큰 흰 여백을 줄여 내용을 확대할 수 있어요. V4 Pro에는 글만 보내요. 무료 이용 시 서비스 개선에 쓰일 수 있으니 비공개 자료와 개인정보는 보내지 마세요.</p>
+      <p>원본은 바꾸지 않아요. 최근 작업의 생성 문장·선택한 쪽·파일 식별값은 이 탭에 최대 12시간 임시 보관해요. 원본 PDF와 키는 복구 기록에 넣지 않아요. 새로고침했다면 같은 PDF를 다시 열고 같은 모델로 이전 작업을 불러오세요. 아래에서 기록을 지울 수 있어요.</p>
+      <p>PDF에 있던 글자와 새 해설은 검색할 수 있지만 이미지로만 남은 글씨는 인식되지 않을 수 있어요.</p>
       <p>AI가 덧붙인 설명은 교안·필기와 구분해요. 내용은 원본과 대조해 주세요.</p>
       <button type="button" id="wipe-data" class="link-btn">이 브라우저의 이전 기록과 연결 초기화</button>
       <div id="x-net" hidden></div>
