@@ -3,7 +3,7 @@ import {$,h,store,toast} from './ui/dom.js';
 import {extractPdfPages,renderJpegPages,openDoc} from './ui/vendor.js';
 import {slidesFromPages} from './lib/parse.js';
 import {inferLesson,proposeEnd,buildScope,pageList} from './lib/scope.js';
-import {createLesson,lessonBatches} from './lib/lesson.js';
+import {createLesson,lessonPlan} from './lib/lesson.js';
 import {mountAI,aiConfig,requireKey,askAI,openAISettings} from './extras/ai.js';
 import {exportLesson} from './lib/print-lesson.js';
 import {mount as offline} from './extras/sw-register.js';
@@ -21,6 +21,17 @@ function view(id) {
   $('#start').hidden=id!=='start';$('#lesson').hidden=id==='start';
   for(const name of ['range-panel','busy','result']) $('#'+name).hidden=id!==name;
   $('#replace').hidden=id==='busy';
+  $('#connect').disabled=id==='busy';
+  for(const name of ['work-step','work-count','work-time','work-note']) $('#'+name).textContent='';
+}
+const numbers = pages=>pageList(pages.map(p=>p.index));
+function clearPlan() {
+  if (lesson) lesson.plan=null;
+  $('#original-only').checked=false;
+  $('#resume-info').hidden=true;
+}
+function currentPlan(config) {
+  return lesson.plan ||= {...lessonPlan(lesson.scope,config,$('#original-only').checked), completed:[]};
 }
 function releaseResult() {
   if (resultUrl) URL.revokeObjectURL(resultUrl);
@@ -61,12 +72,25 @@ function connection() {
   const {scope}=lesson;
   const fullPrefix=scope.indices.length===scope.progress && scope.progress>0;
   const button=$('#api-run');
-  button.disabled=!scope.indices.length;
+  const {batches,blank,originals,completed}=currentPlan(config);
+  const allBlank=blank.length>0 && blank.length===scope.pages.length;
+  $('#text-limit').hidden=!blank.length;
+  $('#original-only').parentElement.hidden=allBlank;
+  if (blank.length) {
+    const vision=config.label==='DeepSeek V4 Pro'?'DeepSeek V4.1 Flash 또는 Gemini':'Gemini';
+    $('#text-warning').textContent=`${numbers(blank)}쪽은 추출할 글자가 없어 이 모델이 읽을 수 없어요. 그림과 필기까지 해설하려면 AI 연결에서 ${vision}를 선택하세요.`;
+    $('#original-label').textContent=`${numbers(blank)}쪽은 해설 없이 원본만 포함`;
+  }
+  const blocked=blank.length && !originals.length;
+  button.disabled=!scope.indices.length || !!blocked;
   const range=fullPrefix?`${scope.progress}쪽까지`:`선택한 ${scope.indices.length}쪽`;
-  button.textContent=button.disabled?'마지막으로 배운 쪽을 골라 주세요':`${range} 해설지 만들기`;
-  const batches=lessonBatches(scope,config);
-  const media=batches.some(b=>b.picturePages.length)?'글과 원본 이미지':'추출된 글만';
-  $('#api-scope').textContent=button.disabled?'':ready ? `${config.label}에 ${media} 전송 · ${batches.length}회 요청 · 사용 한도나 요금이 적용될 수 있어요.` : `처음 한 번 AI 연결이 필요해요. 연결 전에는 교안을 보내지 않아요.`;
+  const next=batches[completed.length], remaining=batches.length-completed.length;
+  button.textContent=!scope.indices.length?'마지막으로 배운 쪽을 골라 주세요':blocked?(allBlank?'이미지를 읽는 AI가 필요해요':'원본만 넣을지 선택해 주세요'):
+    completed.length?(next?`${next.slides[0].index}쪽부터 이어 만들기`:'PDF 다시 묶기'):`${range} 해설지 만들기`;
+  const media=batches.some(b=>b.picturePages.length)?'선택한 쪽의 글과 전체 이미지(손필기 포함)':'추출된 글만';
+  $('#api-scope').textContent=button.disabled?'':!remaining?'AI에 다시 보내지 않고 PDF만 만들어요.':ready ? `${config.label}에 ${media} 전송 · ${remaining}회 요청 · 사용 한도나 요금이 적용될 수 있어요.` : `처음 한 번 AI 연결이 필요해요. 연결 전에는 교안을 보내지 않아요.`;
+  $('#resume-info').hidden=!completed.length;
+  if (completed.length) $('#resume-info').textContent=`${numbers(completed.flatMap(c=>c.batch.slides))}쪽은 이 탭에 남아 있어요. 같은 범위로 이어 만들면 다시 보내지 않아요.`;
 }
 
 function select({first=lesson.first,last=lesson.last,clear=false,focus}={}) {
@@ -80,7 +104,9 @@ function select({first=lesson.first,last=lesson.last,clear=false,focus}={}) {
     if (l.overrides.has(n)) (l.overrides.get(n)?included:excluded).push(n);
     else if(n<l.first) excluded.push(n);
   }
-  const scope=l.scope=buildScope({pages:l.pages,progress:l.last,excluded,included});
+  const scope=buildScope({pages:l.pages,progress:l.last,excluded,included});
+  if (l.scope?.indices.join(',')!==scope.indices.join(',')) clearPlan();
+  l.scope=scope;
   const chosen=new Set(scope.indices);
   const picked=scope.indices, lastPick=picked.length?Math.max(...picked):0;
   for(const button of $('#pick-pages').children) {
@@ -145,20 +171,59 @@ async function generate() {
   if(!requireKey(config)) return openAISettings(true);
   const {scope,meta,file}=lesson;
   const task=job=new AbortController(), {signal}=task;
-  let timer,timeout=false;
-  const batches=lessonBatches(scope,config);
+  const {batches,completed,originals}=currentPlan(config);
+  let timer,timeout=false,received=false,current='',requestAt=0,lastAt=0;
   view('busy');error();status('선택한 쪽을 준비하고 있어요.',0);
+  const tick=()=>{
+    if (!requestAt || signal.aborted) return;
+    const seconds=Math.floor((Date.now()-requestAt)/1000);
+    const idle=Math.floor((Date.now()-lastAt)/1000);
+    $('#work-time').textContent=`이번 요청 ${Math.floor(seconds/60)}분 ${seconds%60}초`;
+    if (idle>=20) $('#work-note').textContent=received ? `마지막 응답 후 ${idle}초가 지났어요. 새 내용이 오면 계속 진행해요.` : `첫 응답을 ${seconds}초째 기다리고 있어요. 같은 요청을 다시 보내지 않아요.`;
+  };
+  const clock=setInterval(tick,1000);
+  // 경과 시간 표시와 실제 수신 신호를 분리한다. 타이머는 응답이 끊겼을 때만 만료된다.
+  function watch() {
+    lastAt=Date.now();clearTimeout(timer);
+    timer=setTimeout(()=>{timeout=true;task.abort();},180000);
+  }
+  function onProgress(i,n,title,stage) {
+    clearTimeout(timer);requestAt=0;received=false;
+    current=numbers(batches[i].slides)+'쪽';
+    $('#work-step').textContent=`${config.name} · 요청 ${i+1} / ${n}`;
+    const verified=completed.reduce((sum,part)=>sum+part.slides.length,0);
+    $('#work-count').textContent=`해설 확인 ${verified} / ${scope.indices.length-originals.length}쪽`;
+    $('#work-time').textContent='';$('#work-note').textContent='';
+    const progress=verified/(scope.indices.length-originals.length);
+    if(stage!=='request') return status(title,progress);
+    requestAt=Date.now();watch();tick();
+    $('#work-note').textContent='이 탭을 열어 두세요. 답을 확인한 뒤 다음 단계로 넘어가요.';
+    status(`${current} 첫 응답을 기다리고 있어요`,progress);
+  }
+  function onActivity(state,chars) {
+    if (signal.aborted || !requestAt) return;
+    watch();received=true;
+    const writing=state==='writing';
+    const message=writing?`${current} 답을 받고 있어요`:`${current} 해설을 준비하고 있어요`;
+    if ($('#work-status').textContent!==message) $('#work-status').textContent=message;
+    $('#work-note').textContent=writing ? `응답 ${chars.toLocaleString('ko-KR')}자 수신 · 다 받으면 쪽 번호와 근거를 확인해요.` : 'DeepSeek가 요청을 처리 중이에요. 아직 해설 본문은 도착하지 않았어요.';
+  }
   try {
-    const doc=await createLesson({meta,scope,batches,config,signal,send:askAI,
-      readImages:ids=>renderJpegPages(file,ids,{width:1280,quality:.87,signal,onProgress:(i,n)=>{
+    const doc=await createLesson({meta,scope,batches,completed,originals,config,signal,send:askAI,onProgress,onActivity,
+      readImages:ids=>renderJpegPages(file,ids,{width:config.pageImages?1536:1280,quality:.87,
+        maxEncoded:config.pageImages?2*1024*1024:Infinity,signal,onProgress:(i,n)=>{
         signal.throwIfAborted();status(`교안 그림 준비 중  ${i} / ${n}쪽`);
-      }}),
-      onProgress:(i,n,title)=>{
-        clearTimeout(timer);timer=setTimeout(()=>{timeout=true;task.abort();},180000);
-        status(`${title}  ·  ${i+1} / ${n}묶음`,.6*i/n);
-      }});
-    clearTimeout(timer);signal.throwIfAborted();
-    const result=await exportLesson(file,doc,{signal,onProgress:(i,n)=>status(`원본과 해설을 PDF로 묶는 중  ${i} / ${n}쪽`,.6+.4*i/n)});
+      }})});
+    clearTimeout(timer);requestAt=0;signal.throwIfAborted();
+    current='PDF 만들기';
+    $('#work-step').textContent='해설 확인 완료';
+    $('#work-count').textContent='';$('#work-time').textContent='';
+    $('#work-note').textContent='이 기기에서 원본과 해설을 합쳐요. AI에 더 보내지 않아요.';
+    status('해설지 PDF를 만들고 있어요',0);
+    const result=await exportLesson(file,doc,{signal,onProgress:(i,n)=>{
+      $('#work-count').textContent=`본문 ${i} / ${n}쪽`;
+      $('#meter').value=(i-1)/n;
+    }});
     signal.throwIfAborted();
     if (job!==task || lesson.scope!==scope) return;
     releaseResult(); resultUrl=URL.createObjectURL(result.blob);
@@ -171,14 +236,18 @@ async function generate() {
     if(result.questions) extras.push(`연습문제 ${result.questions}개와 풀이`);
     $('#result-scope').textContent=`교안 ${pageList(scope.indices)}쪽 · 본문 ${result.body}장` +
       (extras.length ? `\n부록 ${result.pages-result.body}장 · ${extras.join(' · ')}` : '');
+    if (originals.length) $('#result-scope').textContent+=`\n${numbers(originals)}쪽은 해설 없이 원본만 포함했어요.`;
     $('#download-info').textContent=`PDF ${(result.blob.size/1048576).toFixed(1)} MB  ·  ${result.pages}쪽  ·  저장 후 평소 쓰던 필기앱에서 여세요.`;
     view('result');download.focus();
   } catch(e) {
     if(job!==task) return;
-    view('range-panel');
-    error(signal.aborted ? `${timeout?'응답 시간이 초과됐어요.':'만들기를 중단했어요.'} 이미 보낸 요청은 사용량에 포함될 수 있어요.` : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.');
-    if (!signal.aborted) console.warn('workbook generation stopped:', e.name);
-  } finally { clearTimeout(timer);if(job===task) job=null; }
+    view('range-panel');connection();
+    const why=timeout ? (received?'응답 도중 3분 동안 새 내용이 오지 않았어요.':'3분 동안 첫 응답이 오지 않았어요.') :
+      signal.aborted ? '만들기를 중단했어요.' : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.';
+    const uncertain=requestAt && (signal.aborted || e.uncertain);
+    error(`${current ? current+' · ' : ''}${why}${uncertain?' 자동으로 다시 보내지 않았어요. 보낸 요청은 사용량에 포함될 수 있어요.':''}`);
+    $('#error').scrollIntoView({block:'nearest'});
+  } finally { clearTimeout(timer);clearInterval(clock);if(job===task) job=null; }
 }
 
 const input=$('#pdf-file'), drop=$('#drop');
@@ -204,8 +273,12 @@ $('#pick-pages').onclick=e=>{
   else lesson.overrides.set(n,include);
   select({focus:n});
 };
+$('#original-only').onchange=()=>{lesson.plan=null;error();connection();};
 $('#api-run').onclick=generate;
-document.addEventListener('ttak:ai-change',()=>{if(lesson) job?.abort();connection();});
+document.addEventListener('ttak:ai-change',()=>{
+  if(lesson) {job?.abort();clearPlan();error();}
+  connection();
+});
 $('#wipe-data').onclick=async()=>{
   if(!confirm('이 브라우저의 이전 노트·임시 PDF·연결 설정도 모두 지울까요? 내려받은 파일은 그대로예요.')) return;
   reset();const raw=store.raw();

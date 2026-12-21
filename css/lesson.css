@@ -57,7 +57,19 @@
 #result h2 { margin-bottom:8px; }
 .lead strong { color:var(--accent); font-weight:650; }
 #result-scope { margin:18px 0 24px; white-space:pre-line; text-wrap:balance; line-height:1.7; }
-#meter { width:100%; height:12px; accent-color:var(--accent); margin-bottom:18px; }
+#busy { text-align:left; max-width:560px; margin:auto; font-variant-numeric:tabular-nums; }
+#work-step { color:var(--accent); font-size:.98rem; font-weight:700; }
+#work-status { font-size:clamp(1.35rem,4vw,1.85rem); line-height:1.35; margin:10px 0 20px; letter-spacing:-.035em; overflow-wrap:anywhere; }
+#meter { display:block; width:100%; height:10px; accent-color:var(--accent); margin:0 0 12px; }
+#work-info { display:flex; justify-content:space-between; gap:6px 14px; flex-wrap:wrap; font-size:.96rem; }
+#work-time { color:var(--muted); }
+#work-note { min-height:1.55em; }
+#cancel { min-height:44px; padding-inline:12px; margin:8px 0 0 -12px; }
+#text-limit, #resume-info { margin:12px 0 14px; padding:12px 14px; line-height:1.55; font-size:.95rem; background:var(--accent-wash); border-left:3px solid var(--accent); }
+#text-limit .check { display:flex; align-items:center; gap:8px; font-weight:650; cursor:pointer; min-height:44px; color:var(--accent); }
+#original-only { width:18px; height:18px; flex-shrink:0; accent-color:var(--accent); }
+#work-step, #work-note, #resume-info, #text-limit, #api-scope, #error, #lesson-title { word-break:keep-all; overflow-wrap:anywhere; }
+#api-run { white-space:normal; }
 #error { padding:12px; background:#fff1ed; color:#85240d; font-size:.96rem; margin-top:18px; border-radius:6px; }
 .result-line { position:relative; height:6px; max-width:280px; margin:14px auto 0; border-radius:3px; background:#d9d9d9; }
 .result-line i { position:absolute; inset:0 auto 0 0; width:calc(var(--p,1) * 100%); border-radius:3px 0 0 3px; background:var(--accent); }

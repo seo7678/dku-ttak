@@ -86,7 +86,8 @@ export function aiConfig() {
   const isGem = provider === 'gemini';
   return {
     provider, route, effort, name: labels[provider],
-    label: isGem ? 'Gemini' : goRelay ? 'DeepSeek · OpenCode Go' : 'DeepSeek · OpenCode Console',
+    pageImages: !!goRelay && provider==='opencode' && $('#opencode-model').value==='deepseek-v4.1-flash',
+    label: isGem ? 'Gemini' : goRelay ? ($('#opencode-model').value==='deepseek-v4.1-flash' ? 'DeepSeek V4.1 Flash' : 'DeepSeek V4 Pro') : 'DeepSeek · OpenCode Console',
     model: isGem ? geminiModel() : $('#opencode-model').value,
   };
 }
@@ -240,15 +241,15 @@ export async function askAI(config, request) {
     inFlight = false;
   }
 }
-async function send(config, { prompt, images = [], signal }) {
+async function send(config, { prompt, images = [], signal, onActivity }) {
   // 구독 연결은 글과 그림({label,data,mimeType})을 그대로 이 PC의 공식 프로그램으로 넘긴다.
   if (config.subscription) return callCLI(config.provider,'generate',prompt,signal,config,images);
   const apiKey = keyField(config.provider).value.trim();
   if (!apiKey) throw Error(`${config.name} API 키를 입력해 주세요.`);
   const { model, route } = config;
   if (provider === 'opencode') {
-    if (images.length) throw Error('DeepSeek에는 이미지 대신 텍스트만 보낼 수 있어요.');
-    return generateWithOpenCode({ apiKey, model, route, prompt, signal });
+    if (images.length && !config.pageImages) throw Error('이 연결은 텍스트 전용이라 글만 읽어요. 이미지를 보내려면 OpenCode Go에서 V4.1 Flash를 선택하세요.');
+    return generateWithOpenCode({ apiKey, model, route, prompt, images, signal, onActivity });
   }
   if (provider !== 'gemini') throw Error('사용할 AI를 선택해 주세요.');
   const text = await generateWithGemini({ apiKey, model, effort:config.effort, prompt, images, signal });
@@ -324,12 +325,18 @@ async function testConnection() {
   $('#ai-check').disabled = true;
   $('#ai-cancel').hidden = false;
   result('busy', `${cfg.label} · 응답 확인 중…`);
-  const timeout = setTimeout(() => job.abort(), 45000);
+  let timeout, received = false;
+  function onActivity() {
+    received = true;
+    result('busy', `${cfg.name} 응답을 받고 있어요. 확인 문구를 기다리는 중이에요.`);
+    clearTimeout(timeout); timeout = setTimeout(() => job.abort(), 45000);
+  }
+  timeout = setTimeout(() => job.abort(), 45000);
   try {
     // 고정 예제나 단순 HTTP 200은 확인으로 치지 않는다.
     const token = 'OK-' + crypto.getRandomValues(new Uint32Array(1))[0];
     const prompt = `Respond only with this exact JSON object: {"check":"${token}"}`;
-    const { text, model } = await askAI(cfg, { prompt, signal: job.signal });
+    const { text, model } = await askAI(cfg, { prompt, signal: job.signal, onActivity });
     if (job !== checkJob || job.signal.aborted) return;
     const value = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
     if (value?.check !== token || model !== cfg.model) throw Error('요청한 확인 문구나 모델과 응답이 달라요.');
@@ -346,7 +353,7 @@ async function testConnection() {
   } catch (err) {
     if (job === checkJob) {
       verified.delete(tag(cfg));updateModel();
-      result('error', job.signal.aborted ? '제한 시간 안에 응답이 오지 않았어요.' : err instanceof SyntaxError ? '응답에서 확인 문구를 읽지 못했어요.' : err.message);
+      result('error', job.signal.aborted ? (received ? '응답 도중 45초간 새 내용이 오지 않았어요.' : '45초 안에 첫 응답이 오지 않았어요.') : err instanceof SyntaxError ? '응답에서 확인 문구를 읽지 못했어요.' : err.message);
       if(cfg.subscription&&!requireKey(cfg))setTimeout(()=>refreshLogin(),0);
     }
   } finally {
@@ -419,8 +426,15 @@ export function mountAI() {
     $('#ai-intro').hidden=true; $('#ai-public').hidden=false;
     if (hostedConsole) {
       $('#ai-hosted-note').textContent='Gemini 또는 DeepSeek를 선택하세요.';
-      $('#opencode-scope').textContent=goRelay?'OpenCode Go 구독 키는 이 창에서만 써요. 중계 서버를 거쳐 OpenCode로 글만 보내고, 키와 글은 저장하지 않아요.':'이 창의 키와 글을 로그인한 웹 서버를 거쳐 OpenCode로 보내요. 그림은 보내지 않아요.';
-      if (goRelay) {$('label[for=opencode-key]').textContent='OpenCode Go API 키';$('#opencode-billing').textContent='OpenCode Go 구독 한도 안에서 사용돼요.';}
+      $('#opencode-scope').textContent=goRelay?'V4.1 Flash는 선택한 쪽의 글과 이미지(그림·손필기 포함)를, V4 Pro는 글만 읽어요. 중계 서버는 키와 교안을 저장하지 않아요.':'이 창의 키와 글을 로그인한 웹 서버를 거쳐 OpenCode로 보내요. 그림은 보내지 않아요.';
+      if (goRelay) {
+        $('label[for=opencode-key]').textContent='OpenCode Go API 키';
+        $('#opencode-billing').textContent='OpenCode Go 구독 한도 안에서 사용돼요.';
+        if(deep.options) {
+          deep.options[0].textContent='V4.1 Flash · 글과 이미지';
+          deep.options[1].textContent='V4 Pro · 글만';
+        }
+      }
     }
     remember.disabled=true; remember.closest('label').hidden=true;
     for (const s of $$('[data-ai-provider]')) {

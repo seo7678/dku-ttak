@@ -65,7 +65,7 @@ export const SCHEMA_EXAMPLE = `{
  *        or possibly attached by the user in their own chat (attached:false)
  * @param {number} [p.maxChars] — soft cap on the notes part
  */
-export function buildPrompt({ course, week, slides, notes = [], coverage, progress, ink = null, maxChars = 40000 }) {
+export function buildPrompt({ course, week, slides, notes = [], coverage, progress, ink = null, maxChars = 40000, shortBatch = false }) {
   const covered = slides.filter(s => Number.isInteger(s.index) && s.index > 0 && s.index <= progress);
   const admitted = new Set(covered.map(s => s.index));
   const scope = [...admitted].map(i => `P${i}`).join(', ') || '없음';
@@ -88,7 +88,8 @@ pitfalls에는 실제로 혼동할 조건과 구분법을, 퀴즈에는 혼자 �
   L.push('4. 하단 제목은 핵심해설이다. 녹음 시각·설명 시간·중요도·강조 기호는 쓰지 않는다. emphasis는 출력하지 않는다.');
   L.push('5. 근거가 없으면 만들지 않는다. 숫자·공식은 교안/필기와 똑같이 쓴다.');
   L.push('6. 필기가 없는 쪽은 교안 근거와 AI 보충을 분리하고 notes는 빈 배열로 둔다.');
-  L.push('7. recall_questions는 학생이 정답을 보기 전에 스스로 떠올리게 하는 질문 6~10개(자료가 짧으면 중복 없이 필요한 만큼만). type은 "예측"(결과를 먼저 예상), "개념", "계산" 중 하나. 답은 짧고 정확하게. 각 문제의 slide에 해당하는 P번호나 해당 쪽 필기 번호를 refs에 넣어라. 근거 자료가 비어 있으면 문제나 해설을 만들지 않는다.');
+  const count = shortBatch ? '1~2개(내용이 적으면 생략)' : '6~10개(자료가 짧으면 중복 없이 필요한 만큼만)';
+  L.push(`7. recall_questions는 학생이 정답을 보기 전에 스스로 떠올리게 하는 질문 ${count}. type은 "예측"(결과를 먼저 예상), "개념", "계산" 중 하나. 답은 짧고 정확하게. 각 문제의 slide에 해당하는 P번호나 해당 쪽 필기 번호를 refs에 넣어라. 근거 자료가 비어 있으면 문제나 해설을 만들지 않는다.`);
   L.push('8. 출력은 아래 스키마의 JSON 객체 하나만. 앞뒤 설명 없이. 예시의 과목 내용·번호·표현을 답에 섞지 않는다.');
   L.push('');
   L.push('## 출력 스키마 (예시 값)');

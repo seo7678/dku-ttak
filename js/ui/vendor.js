@@ -94,8 +94,8 @@ export async function renderGrayPages(file, { width = 320, sizes = null, onProgr
   return out;
 }
 
-/** JPEG (base64, no data: prefix) of selected 1-based pages, `width` px wide — sent to Gemini as images. */
-export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, onProgress, signal } = {}) {
+/** 선택한 원본 쪽을 필기와 함께 JPEG로 렌더링한다. */
+export async function renderJpegPages(file, pageNumbers, { width = 1024, quality = 0.82, maxEncoded = Infinity, onProgress, signal } = {}) {
   const doc = await openDoc(file);
   const out = [];
   try {
@@ -103,10 +103,21 @@ export async function renderJpegPages(file, pageNumbers, { width = 1024, quality
     for (const [k, p] of want.entries()) {
       const page = await doc.getPage(p);
       signal?.throwIfAborted();
-      const c = await renderPage(page, width, null, signal);
-      out.push({ page: p, mimeType: 'image/jpeg', data: c.toDataURL('image/jpeg', quality).split(',')[1] });
-      c.width=c.height=1;
-      page.cleanup();
+      const size = page.getViewport({scale:1});
+      const target = Number.isFinite(maxEncoded) ? Math.min(width, Math.ceil(2400*size.width/size.height)) : width;
+      const c = await renderPage(page, target, null, signal);
+      try {
+        let data = c.toDataURL('image/jpeg', quality).split(',')[1];
+        for (const q of [.80,.70,.60]) {
+          if (!data || data.length <= maxEncoded) break;
+          data = c.toDataURL('image/jpeg', q).split(',')[1];
+        }
+        if (!data || data.length>maxEncoded) throw Error(`${p}쪽 이미지를 준비하지 못했어요. 다른 쪽에 섞거나 빼지 않고 멈췄어요.`);
+        out.push({page:p,mimeType:'image/jpeg',data});
+      } finally {
+        c.width=c.height=1;
+        page.cleanup();
+      }
       onProgress?.(k + 1, want.length);
     }
   } finally {

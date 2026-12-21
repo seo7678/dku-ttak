@@ -65,10 +65,22 @@
           <div id="pick-pages" role="group" aria-label="해설할 쪽 선택"></div>
         </details>
         <p class="selection" id="scope-text" aria-live="polite"></p>
+        <div id="text-limit" hidden>
+          <p id="text-warning"></p>
+          <label class="check"><input type="checkbox" id="original-only" /> <span id="original-label"></span></label>
+        </div>
+        <p id="resume-info" hidden></p>
         <button id="api-run" class="btn btn--primary" type="button" disabled>해설지 만들기</button>
         <p class="quiet" id="api-scope"></p>
       </div>
-      <div id="busy" hidden><progress id="meter" aria-label="진행률"></progress><p role="status" id="work-status"></p><button id="cancel" type="button" class="link-btn">중단</button></div>
+      <div id="busy" hidden>
+        <p id="work-step"></p>
+        <h2 role="status" id="work-status"></h2>
+        <progress id="meter" aria-label="현재 단계 진행률"></progress>
+        <div id="work-info"><span id="work-count"></span><span id="work-time"></span></div>
+        <p id="work-note" class="quiet"></p>
+        <button id="cancel" type="button" class="link-btn">중단</button>
+      </div>
       <div id="result" hidden>
         <div class="ready-icon" aria-hidden="true">✓</div>
         <h2>해설지가 준비됐어요.</h2><div class="result-line" id="result-line" aria-hidden="true"><i></i></div><p id="result-scope"></p>
@@ -79,7 +91,7 @@
     </section>
     <p id="error" role="alert" hidden></p>
     <details id="privacy"><summary>내 자료는 어떻게 처리되나요?</summary>
-      <p>교안은 이 탭에서 읽어요. 해설을 만들 때 연결한 AI에 선택한 쪽의 내용과 과목·주차만 전송해요. Gemini와 Claude·ChatGPT 구독에는 해당 쪽의 그림과 필기도 함께 보내고, DeepSeek에는 글만 보내요. 무료 이용 시 서비스 개선에 쓰일 수 있으니 비공개 자료와 개인정보는 보내지 마세요.</p>
+      <p>PDF 파일은 이 탭에서 열어요. 해설을 만들 때 선택한 쪽과 과목·주차만 전송해요. Gemini와 OpenCode Go의 DeepSeek V4.1 Flash에는 글과 함께 그림·손필기가 보이는 페이지 전체를 이미지로 보내요. V4 Pro에는 글만 보내요. 무료 이용 시 서비스 개선에 쓰일 수 있으니 비공개 자료와 개인정보는 보내지 마세요.</p>
       <p>원본은 바꾸지 않아요. 파일을 바꾸거나 새로고침하면 이 화면의 교안과 결과가 사라져요. PDF에 있던 글자와 새로 만든 글은 검색할 수 있지만 이미지로만 남은 글씨는 인식되지 않을 수 있어요.</p>
       <p>AI가 덧붙인 설명은 교안·필기와 구분해요. 내용은 원본과 대조해 주세요.</p>
       <button type="button" id="wipe-data" class="link-btn">이 브라우저의 이전 기록과 연결 초기화</button>
