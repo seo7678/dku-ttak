@@ -39,14 +39,30 @@
       <h1 id="start-title">오늘 배운 데까지<span class="cursor" aria-hidden="true"></span><br />한 권의 해설지로</h1>
       <p class="lead">교안과 손필기는 그대로, 쪽마다 핵심해설과 필기 공간을 더해요.<br /><strong>부록엔 보충 설명과 연습문제, 풀이까지.</strong></p>
       <label class="upload" id="drop" for="pdf-file">
-        <input id="pdf-file" class="sr-only" type="file" accept="application/pdf,.pdf" />
+        <input id="pdf-file" class="sr-only" type="file" accept="application/pdf,.pdf" multiple />
         <svg viewBox="0 0 56 60" width="52" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
           <path d="M12 3h21l11 11v15M12 3a4 4 0 0 0-4 4v44a4 4 0 0 0 4 4h15M33 3v12h11M17 25h17M17 34h10"/><path d="M40 56V34m-9 9 9-9 9 9" stroke="#004a98"/>
         </svg>
         <strong>교안 PDF 선택</strong>
-        <span>필기한 PDF도, 필기 없는 교안도 한 파일이면 돼요.</span>
+        <span>필기한 PDF도, 필기 없는 교안도 한 파일이면 돼요. 여러 파일을 고르면 차례로 만들어요.</span>
       </label>
       <p class="quiet">파일은 이 기기에서 읽고, 만들기를 누를 때만 선택한 쪽을 AI에 보내요.</p>
+    </section>
+    <section id="batch" hidden aria-labelledby="batch-title">
+      <div class="file-line"><h1 id="batch-title">교안 일괄 만들기</h1><button id="batch-close" class="link-btn" type="button">처음으로</button></div>
+      <ol id="batch-list" aria-live="polite"></ol>
+      <div id="batch-setup">
+        <fieldset class="batch-mode"><legend>파일마다 어디까지 만들까요?</legend>
+          <label class="check"><input type="radio" name="batch-mode" value="suggest" checked /> <span>필기를 보고 제안한 쪽까지</span></label>
+          <label class="check"><input type="radio" name="batch-mode" value="all" /> <span>모든 쪽</span></label>
+        </fieldset>
+        <button id="batch-run" class="btn btn--primary" type="button">해설지 만들기</button>
+        <p class="quiet" id="batch-note"></p>
+      </div>
+      <div id="batch-done" hidden>
+        <a id="batch-zip" class="btn btn--primary" download hidden>모두 받기 (ZIP)</a>
+        <p class="quiet" id="batch-summary" role="status"></p>
+      </div>
     </section>
     <section id="lesson" hidden aria-labelledby="lesson-title">
       <div class="file-line"><h1 id="lesson-title">교안 읽는 중</h1><button id="replace" class="link-btn" type="button">파일 바꾸기</button></div>
@@ -140,6 +156,17 @@
         <div class="ai-key-head"><label for="gemini-key">Gemini API 키</label><a class="api-open" id="gemini-issue" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></div>
         <div class="input-group"><input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="복사한 키 붙여넣기" /><button id="gemini-key-toggle" type="button" class="btn btn--small" aria-pressed="false">보기</button></div>
         <label class="check"><input type="checkbox" id="gemini-remember" /> 이 브라우저에 키 저장 (개인 PC에서만)</label>
+      </div>
+      <div class="field" id="gemini-pick-field">
+        <label for="gemini-pick">Gemini 모델</label>
+        <select id="gemini-pick">
+          <option value="gemini-3.6-flash">3.6 Flash · 기본</option>
+          <option value="gemini-3.8-flash">3.8 Flash</option>
+          <option value="gemini-3.5-flash-lite">3.5 Flash-Lite · 가벼움</option>
+          <option value="gemini-3.1-flash-lite">3.1 Flash-Lite · 가벼움</option>
+          <option value="">직접 입력…</option>
+        </select>
+        <p class="hint" id="gemini-pick-hint">서버가 붐비거나(503) 무료 한도에 걸리면 다른 모델을 골라 보세요. 무료 한도는 모델마다 따로 세요.</p>
       </div>
       <p class="hint">글과 그림을 Google로 직접 보내요. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">무료 이용 시</a> 서비스 개선에 쓰일 수 있으니 개인정보·비공개 자료는 빼 주세요.</p>
     </div>

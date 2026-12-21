@@ -8,10 +8,11 @@ import {checkpoint} from './lib/checkpoint.js';
 import {sendWithRetry,MAX_RETRIES} from './lib/retry.js';
 import {mountAI,aiConfig,requireKey,askAI,openAISettings} from './extras/ai.js';
 import {exportLesson} from './lib/print-lesson.js';
+import {makeZip,uniqueNames} from './lib/zip.js';
 import {mount as offline} from './extras/sw-register.js';
 import {idbAdapter} from './extras/idb.js';
 
-let lesson, job, resultUrl, previewTask, previewTimer, rendering=0;
+let lesson, job, resultUrl, previewTask, previewTimer, rendering=0, batch=null;
 const status = (message,value) => {
   $('#work-status').textContent=message;
   if (value==null) $('#meter').removeAttribute('value'); else $('#meter').value=value;
@@ -23,15 +24,15 @@ function error(message='') {
   }
 }
 function view(id) {
-  $('#start').hidden=id!=='start';$('#lesson').hidden=id==='start';
+  $('#start').hidden=id!=='start' || !!batch;$('#lesson').hidden=id==='start';
   for(const name of ['range-panel','busy','result']) $('#'+name).hidden=id!==name;
-  $('#replace').hidden=id==='busy';
+  $('#replace').hidden=id==='busy' || !!batch;
   $('#connect').disabled=id==='busy';
   $('#work-deferred').hidden=true;
   for(const name of ['work-step','work-count','work-time','work-note']) $('#'+name).textContent='';
 }
 const numbers = pages=>pageList(pages.map(p=>p.index).sort((a,b)=>a-b));
-let partialTask,partialUrl,partialLength=0;
+let partialTask,partialUrl,partialLength=0,partialBlob=null,lastPartial=null;
 function recoveryOffer(config) {
   const owner=checkpoint.profile(config);
   if(lesson.profile!==owner) {
@@ -60,7 +61,7 @@ $('#recover-drop').onclick=()=>{checkpoint.clear();lesson.recovery=null;$('#reco
 function clearPartial() {
   partialTask?.abort();partialTask=null;
   if (partialUrl) URL.revokeObjectURL(partialUrl);
-  partialUrl=null;partialLength=0;
+  partialUrl=null;partialLength=0;partialBlob=null;
   $('#partial-download').removeAttribute('href');
   $('#partial-download').hidden=$('#partial-rebuild').hidden=$('#partial').hidden=true;
   $('#partial-status').textContent='';
@@ -279,7 +280,7 @@ async function preparePartial() {
     if (task!==partialTask || lesson?.plan!==plan) return;
     const label=range.includes(',')?`선택${ids.length}장`:`${range}쪽`;
     link.download=pdfName(doc,`부분본_${label}`);
-    link.href=partialUrl=URL.createObjectURL(result.blob);
+    partialBlob=result.blob;link.href=partialUrl=URL.createObjectURL(result.blob);
     link.textContent=range.length>22?`완료한 ${ids.length}장 PDF 받기`:`${range}쪽 PDF 받기`;
     link.hidden=false;partialLength=`${ids.length}:${verified}`;
     const held=doc.pending.length?`\n${pageList(doc.pending)}쪽은 해설을 보류하고 원본만 담았어요.`:'';
@@ -295,12 +296,12 @@ async function preparePartial() {
 $('#save-progress').onclick=$('#partial-rebuild').onclick=preparePartial;
 
 async function generate() {
-  if(job || !lesson?.scope.indices.length) return;
+  if(job || !lesson?.scope.indices.length) return {ok:false,message:'만들 쪽이 없어요.'};
   const config=aiConfig();
   const plan=currentPlan(config);
   const {batches,completed,originals,deferred}=plan;
   const previous=completed.length;
-  if(previous<batches.length && !requireKey(config)) return openAISettings(true);
+  if(previous<batches.length && !requireKey(config)) {openAISettings(true);return {ok:false,stop:true,message:'AI 연결이 필요해요.'};}
   const owner=lesson,{scope,meta,file,pdf}=owner;
   // 전송 없는 다시 묶기라도 마지막으로 확정한 선택을 복구한다. 숨긴 쪽의 해설은 재확장에 쓴다.
   if(previous) owner.saved=checkpoint.save(owner);
@@ -387,7 +388,7 @@ async function generate() {
     const writing=state==='writing';
     const message=writing?`${current} 답을 받고 있어요`:`${current} 해설을 준비하고 있어요`;
     if ($('#work-status').textContent!==message) $('#work-status').textContent=message;
-    $('#work-note').textContent=writing ? `응답 ${chars.toLocaleString('ko-KR')}자 수신 · 다 받으면 쪽 번호와 근거를 확인해요.` : 'DeepSeek가 요청을 처리 중이에요. 아직 해설 본문은 도착하지 않았어요.';
+    $('#work-note').textContent=writing ? `응답 ${chars.toLocaleString('ko-KR')}자 수신 · 다 받으면 쪽 번호와 근거를 확인해요.` : `${config.name}가 요청을 처리 중이에요. 아직 해설 본문은 도착하지 않았어요.`;
   }
   try {
     const doc=await createLesson({meta,scope,batches,completed,originals,deferred,config,signal,send:sendAttempt,onProgress,onActivity,
@@ -409,7 +410,7 @@ async function generate() {
       $('#meter').value=(i-1)/n;
     }});
     signal.throwIfAborted();
-    if (job!==task || lesson.scope!==scope) return;
+    if (job!==task || lesson.scope!==scope) return {ok:false,aborted:true,message:'만들기를 중단했어요.'};
     releaseResult(); resultUrl=URL.createObjectURL(result.blob);
     const download=$('#download');download.href=resultUrl;
     const held=doc.pending.length, range=pageList(doc.pending);
@@ -433,8 +434,9 @@ async function generate() {
     if (originals.length) $('#result-scope').textContent+=`\n${numbers(originals)}쪽은 해설 없이 원본만 포함했어요.`;
     $('#download-info').textContent=`PDF ${(result.blob.size/1048576).toFixed(1)} MB  ·  ${result.pages}쪽  ·  저장 후 평소 쓰던 필기앱에서 여세요.`+qualityNote(doc,result);
     clearPartial();view('result');download.focus();
+    return {ok:true,blob:result.blob,name:download.download,held,pages:result.pages};
   } catch(e) {
-    if(job!==task || lesson!==owner) return;
+    if(job!==task || lesson!==owner) return {ok:false,aborted:true,message:'만들기를 중단했어요.'};
     $('#api-run').before($('#partial'));
     view('range-panel');connection();
     const why=signal.aborted ? '만들기를 중단했어요.' : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.';
@@ -443,12 +445,15 @@ async function generate() {
     const uncertain=sent && (signal.aborted || e.uncertain || e.status>=500);
     const usage=/사용량에 포함/.test(why)?'':' 보낸 요청은 사용량에 포함될 수 있어요.';
     const note=tries ? tries+usage : uncertain ? ' 자동으로 다시 보내지 않았어요.'+usage : '';
-    error(`${current && !e.failedPage ? current+' · ' : ''}${why}${note}`);
-    waitUntil=0;
+    const other=config.provider==='gemini' && !signal.aborted && (e?.status===503 || e?.quota==='day') ? ' AI 연결에서 다른 Gemini 모델을 고를 수 있어요. 모델을 바꾸면 처음부터 다시 만드니 받은 쪽은 부분본으로 받아 두세요.' : '';
+    const shown=`${current && !e.failedPage ? current+' · ' : ''}${why}${note}${other}`;
+    error(shown);
+    waitUntil=0;lastPartial=null;
     if (planSize(plan) && completed.length<batches.length && lesson.plan===plan) {
-      if (partialLength!==`${planSize(plan)}:${verifiedCount(plan)}`) void preparePartial();
+      if (partialLength!==`${planSize(plan)}:${verifiedCount(plan)}`) lastPartial=preparePartial();
     }
     $('#error').focus({preventScroll:true});$('#error').scrollIntoView({block:'center'});
+    return {ok:false,aborted:signal.aborted,message:shown,status:e?.status,quota:e?.quota};
   } finally {
     clearTimeout(timer);clearInterval(clock);
     document.removeEventListener('visibilitychange',stayAwake);wake?.release().catch(()=>{});
@@ -457,14 +462,119 @@ async function generate() {
   }
 }
 
+// 여러 PDF는 한 파일씩 차례로 같은 흐름(읽기 → 범위 → 만들기)을 거친다. 한 파일이 실패해도 받은 쪽은 남기고 다음 파일로 간다.
+const isPdf=f=>/\.pdf$/i.test(f?.name||'') || f?.type==='application/pdf';
+function choose(files) {
+  const list=[...files||[]].filter(isPdf);
+  if(job || batch?.running) return;
+  if(!list.length) return error('PDF 파일을 선택해 주세요.');
+  if(list.length===1) {closeBatch(false);return read(list[0]);}
+  closeBatch(false);
+  batch={files:list.map(file=>({file,state:'wait',note:'대기'})),running:false};
+  view('start');$('#batch').hidden=false;$('#batch-done').hidden=true;$('#batch-setup').hidden=false;$('#batch-close').hidden=false;
+  paintBatch();batchNote();$('#batch-run').focus();
+}
+function paintBatch() {
+  if(!batch) return;
+  $('#batch-list').replaceChildren(...batch.files.map(it=>h('li',{'data-state':it.state},
+    h('span',{class:'b-name'},it.file.name),
+    ...(it.url?[h('a',{class:'b-get',href:it.url,download:it.name},it.state==='part'?'부분본 받기':'PDF 받기')]:[]),
+    h('span',{class:'b-state'},it.note))));
+}
+function batchNote() {
+  if(!batch || batch.running) return;
+  const c=aiConfig(), left=batch.files.filter(x=>!['done','part'].includes(x.state)).length;
+  $('#batch-run').textContent=left===batch.files.length?`${left}개 해설지 만들기`:`남은 ${left}개 다시 만들기`;
+  $('#batch-setup').hidden=!left;
+  $('#batch-note').textContent=requireKey(c)?`파일마다 고른 범위를 ${c.label}에 차례로 보내요. 사용 한도나 요금이 적용될 수 있어요.\n한 파일이 실패하면 받은 쪽까지 PDF로 남기고 다음 파일로 넘어가요. 키 오류나 하루 한도에서는 멈춰요.`:'처음 한 번 AI 연결이 필요해요. 연결 전에는 교안을 보내지 않아요.';
+}
+function keep(run,it,blob,name) {
+  const taken=run.files.filter(x=>x!==it && x.name).map(x=>x.name);
+  it.blob=blob;it.name=uniqueNames([...taken,name]).at(-1);
+  if(it.url) URL.revokeObjectURL(it.url);
+  it.url=URL.createObjectURL(blob);
+}
+async function runBatch() {
+  if(!batch || batch.running || job) return;
+  if(!requireKey(aiConfig())) return openAISettings(true);
+  const run=batch;run.running=true;run.cancelled=false;run.halt='';
+  const all=document.querySelector('input[name="batch-mode"]:checked')?.value==='all';
+  for(const it of run.files) if(!['done','part'].includes(it.state)) {it.state='wait';it.note='대기';}
+  $('#batch-setup').hidden=$('#batch-done').hidden=$('#batch-close').hidden=true;$('#batch').toggleAttribute('data-running',true);
+  const total=run.files.length;
+  for(const [i,it] of run.files.entries()) {
+    if(batch!==run) return;
+    if(it.state!=='wait') continue;
+    if(run.cancelled || run.halt) {it.state='skip';it.note=run.halt || '중단해서 보내지 않았어요.';continue;}
+    it.state='run';it.note='교안 읽는 중';paintBatch();
+    $('#batch-title').textContent=`교안 일괄 만들기 · ${i+1} / ${total}`;
+    await read(it.file);
+    if(batch!==run) return;
+    if(run.cancelled) {it.state='skip';it.note='중단했어요.';continue;}
+    if(lesson?.file!==it.file) {it.state='fail';it.note=$('#open-error').textContent || '교안을 읽지 못했어요.';paintBatch();continue;}
+    const count=lesson.pages.length;
+    select({first:1,last:all || !lesson.suggestion.boundary?count:lesson.suggestion.boundary,clear:true});
+    if($('#api-run').disabled && !$('#text-limit').hidden && !$('#original-only').parentElement.hidden) {
+      $('#original-only').checked=true;clearPartial();lesson.plan=null;connection();
+    }
+    if($('#api-run').disabled) {it.state='fail';it.note=$('#text-warning').textContent || '이 연결로는 만들 수 없는 파일이에요.';paintBatch();continue;}
+    it.note=`${pageList(lesson.scope.indices)}쪽 해설지를 만들고 있어요`;paintBatch();
+    const out=await generate();
+    if(batch!==run) return;
+    if(out?.ok) {
+      keep(run,it,out.blob,out.name);it.state=out.held?'part':'done';
+      it.note=out.held?`${out.held}장은 해설을 보류하고 원본만 담았어요 · ${out.pages}쪽`:`완료 · PDF ${out.pages}쪽`;
+    } else {
+      if(lastPartial) await lastPartial.catch(()=>{});
+      const part=partialBlob;
+      if(part) keep(run,it,part,$('#partial-download').download || pdfName(lesson.meta,'부분본'));
+      it.state=part?'part':'fail';
+      it.note=(out?.message || '해설지를 만들지 못했어요.')+(part?' 받은 쪽까지 PDF로 남겼어요.':'');
+      if(out?.aborted) run.cancelled=true;
+      else if(out?.stop || out?.status===401 || out?.status===403 || out?.quota==='day') run.halt='앞 파일에서 키나 사용 한도 문제가 생겨 보내지 않았어요.';
+    }
+    paintBatch();
+  }
+  finishBatch(run);
+}
+function finishBatch(run) {
+  run.running=false;$('#batch').removeAttribute('data-running');
+  $('#batch-title').textContent='교안 일괄 만들기';
+  reset();
+  const ready=run.files.filter(x=>x.blob), count=s=>run.files.filter(x=>x.state===s).length;
+  const fail=run.files.length-count('done')-count('part');
+  $('#batch-done').hidden=false;$('#batch-close').hidden=false;
+  $('#batch-summary').textContent=[`완료 ${count('done')}개`,count('part') && `일부만 ${count('part')}개`,fail && `못 만듦 ${fail}개`].filter(Boolean).join(' · ')+
+    (ready.length?'\nPDF는 이 탭에만 있어요. 닫기 전에 받아 두세요.':'');
+  const zip=$('#batch-zip');
+  zip.hidden=true;zip.removeAttribute('href');
+  if(run.zipUrl) {URL.revokeObjectURL(run.zipUrl);run.zipUrl=null;}
+  if(ready.length>1) Promise.all(ready.map(async x=>({name:x.name,bytes:new Uint8Array(await x.blob.arrayBuffer())}))).then(files=>{
+    if(batch!==run || run.running) return;
+    run.zipUrl=URL.createObjectURL(makeZip(files));
+    zip.href=run.zipUrl;zip.download=`해설지_${files.length}개.zip`;zip.textContent=`${files.length}개 모두 받기 (ZIP)`;zip.hidden=false;
+  }).catch(()=>{$('#batch-summary').textContent+='\nZIP을 만들지 못했어요. 파일별로 받아 주세요.';});
+  paintBatch();batchNote();
+  (zip.hidden?$('#batch-list a') || $('#batch-close'):zip)?.focus();
+}
+function closeBatch(back=true) {
+  if(batch?.running) return;
+  for(const it of batch?.files || []) if(it.url) URL.revokeObjectURL(it.url);
+  if(batch?.zipUrl) URL.revokeObjectURL(batch.zipUrl);
+  batch=null;$('#batch').hidden=true;$('#batch').removeAttribute('data-running');$('#batch-list').replaceChildren();
+  if(back) reset();
+}
+$('#batch-run').onclick=runBatch;
+$('#batch-close').onclick=()=>closeBatch();
+
 const input=$('#pdf-file'), drop=$('#drop');
-input.onchange=()=>read(input.files[0]);
+input.onchange=()=>choose(input.files);
 for(const name of ['dragover','dragenter']) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.add('is-over');});
 drop.ondragleave=()=>drop.classList.remove('is-over');
-drop.ondrop=e=>{e.preventDefault();drop.classList.remove('is-over');if(e.dataTransfer.files.length!==1) return error('PDF 하나만 선택해 주세요.');read(e.dataTransfer.files[0]);};
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('is-over');choose(e.dataTransfer.files);};
 $('#replace').onclick=()=>input.click();
-$('.brand').onclick=e=>{e.preventDefault();if(!job) reset();};
-$('#cancel').onclick=()=>{if(lesson) job?.abort();else reset();};
+$('.brand').onclick=e=>{e.preventDefault();if(batch?.running) return;if(batch) closeBatch();else if(!job) reset();};
+$('#cancel').onclick=()=>{if(batch?.running) batch.cancelled=true;if(lesson) job?.abort();else reset();};
 $('#edit-range').onclick=()=>{view('range-panel');select();};
 $('#back').onclick=()=>select({last:lesson.last-1});
 $('#forward').onclick=()=>select({last:lesson.last+1});
@@ -489,7 +599,7 @@ document.addEventListener('ttak:ai-change',()=>{
   if(lesson && checkpoint.profile(aiConfig())!==lesson.profile) {
     job?.abort();releaseResult();clearPlan();error();view('range-panel');
   }
-  connection();
+  connection();batchNote();
 });
 checkpoint.current();
 $('#wipe-data').onclick=async()=>{
@@ -503,6 +613,6 @@ $('#wipe-data').onclick=async()=>{
 mountAI();
 if (!new URLSearchParams(location.search).has('safe')) offline();
 window.launchQueue?.setConsumer(async({files})=>{
-  if (!files?.length || job || lesson) return;
-  try {await read(await files[0].getFile());} catch {error('교안 파일을 직접 선택해 주세요.');}
+  if (!files?.length || job || lesson || batch) return;
+  try {choose(await Promise.all(files.map(f=>f.getFile())));} catch {error('교안 파일을 직접 선택해 주세요.');}
 });

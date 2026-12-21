@@ -8,7 +8,9 @@ export function lessonBatches(scope, config) {
   const images = config.provider === 'gemini' || config.pageImages || (config.subscription && ['codex','claude'].includes(config.provider));
   const batches = [];
   const deep = config.provider === 'opencode';
-  const limit = deep ? 3 : 8, chars = deep ? 9000 : 24000;
+  // Lite 계열은 8쪽을 한 번에 받으면 뒤쪽 해설을 비우는 일이 잦다(3.1 Flash-Lite 실측: 8쪽 중 6쪽 보류).
+  const lite = config.provider === 'gemini' && /lite/i.test(config.model || '');
+  const limit = deep ? 3 : lite ? 4 : 8, chars = deep ? 9000 : lite ? 12000 : 24000;
   let size = 0;
   for (const page of scope.pages) {
     if (!batches.length || batches.at(-1).length >= limit || size + page.text.length > chars) {

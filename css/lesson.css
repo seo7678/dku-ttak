@@ -154,3 +154,23 @@
 @media(max-width:360px) {
   #start-title { font-size:1.95rem; }
 }
+/* 일괄 만들기: 파일 목록과 각 파일의 상태·받기 링크 */
+#batch-title { font-size:1.38rem; letter-spacing:-.03em; }
+#batch-list { list-style:none; padding:0; margin:18px 0; border-top:1px solid var(--line); counter-reset:b; }
+#batch-list li { counter-increment:b; display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:center; padding:11px 2px; border-bottom:1px solid var(--line); }
+#batch-list li::before { content:counter(b); font-variant-numeric:tabular-nums; color:var(--muted); font-size:.9rem; min-width:1.4em; }
+#batch-list .b-name { overflow-wrap:anywhere; word-break:keep-all; font-weight:600; }
+#batch-list .b-state { grid-column:2 / 4; font-size:.88rem; color:var(--muted); word-break:keep-all; overflow-wrap:anywhere; }
+#batch-list .b-get { grid-row:1; grid-column:3; font-weight:700; color:var(--accent); white-space:nowrap; text-decoration:none; }
+#batch-list li[data-state='run'] { background:var(--accent-wash, #eef4fb); }
+#batch-list li[data-state='run'] .b-state { color:var(--accent); font-weight:600; }
+#batch-list li[data-state='fail'] .b-state { color:#a1260d; }
+#batch-list li[data-state='part'] .b-state { color:#864700; }
+.batch-mode { border:0; padding:0; margin:0 0 18px; display:grid; gap:6px; }
+.batch-mode legend { font-weight:700; margin-bottom:6px; padding:0; }
+#batch-run, #batch-zip { width:100%; min-height:54px; font-size:1.08rem; border-radius:7px; font-weight:700; text-decoration:none; }
+#batch-note, #batch-summary { text-align:center; word-break:keep-all; white-space:pre-line; }
+#batch[data-running] #batch-list { margin-bottom:0; }
+#batch[data-running] + #lesson #busy { padding-top:clamp(16px,4vh,36px); }
+#batch[data-running] + #lesson .file-line { margin-top:30px; padding-top:18px; }
+.batch-mode .check { margin:0; min-height:44px; }

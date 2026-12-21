@@ -1,6 +1,7 @@
 import { $, $$, store, toast } from '../ui/dom.js';
 import { generateWithGemini, geminiEfforts, currentModel, DEFAULT_MODEL } from '../lib/gemini.js';
 import { generateWithOpenCode, hostedConsole as gateway, goRelay } from '../lib/opencode.js';
+import { sendWithRetry } from '../lib/retry.js';
 // 공개 주소의 Go 중계도 웹 경로와 같은 화면 분기를 쓴다.
 const hostedConsole = gateway || !!goRelay;
 
@@ -162,7 +163,15 @@ function updateModel() {
   const level = cfg.effort?` · 추론 ${effortNames[cfg.effort]}`:'';
   for (const p of $$('[data-ai-model]')) p.textContent=`${cfg.label} · ${cfg.model}${level}${state}`;
   $('#gemini-selected').textContent=`· ${cfg.model}${level}`;
+  paintPick();
   paintReturn();
+}
+// 눈에 보이는 모델 목록. 목록에 없는 ID는 ‘직접 입력’으로 두고 아래 칸에서 고친다.
+function paintPick() {
+  const pick=$('#gemini-pick'), id=geminiModel();
+  if (!pick?.options?.length) return;
+  const known=Array.from(pick.options).some(o=>o.value && o.value===id);
+  if (document.activeElement!==pick || known) pick.value=known?id:'';
 }
 function cancelStatus() {
   clearTimeout(loginTimer);loginJob?.abort();loginJob=null;
@@ -252,7 +261,7 @@ async function send(config, { prompt, images = [], signal, onActivity }) {
     return generateWithOpenCode({ apiKey, model, route, prompt, images, signal, onActivity });
   }
   if (provider !== 'gemini') throw Error('사용할 AI를 선택해 주세요.');
-  const text = await generateWithGemini({ apiKey, model, effort:config.effort, prompt, images, signal });
+  const text = await generateWithGemini({ apiKey, model, effort:config.effort, prompt, images, signal, onActivity });
   return { text, model };
 }
 function result(state, text) {
@@ -336,7 +345,17 @@ async function testConnection() {
     // 고정 예제나 단순 HTTP 200은 확인으로 치지 않는다.
     const token = 'OK-' + crypto.getRandomValues(new Uint32Array(1))[0];
     const prompt = `Respond only with this exact JSON object: {"check":"${token}"}`;
-    const { text, model } = await askAI(cfg, { prompt, signal: job.signal, onActivity });
+    // 서버 혼잡(503)·연결 끊김은 확인도 5초·15초 뒤 두 번까지 다시 해 본다. 키·권한 오류는 바로 알린다.
+    const { text, model } = await sendWithRetry(async attempt => {
+      if (attempt) {
+        received = false; result('busy', `${cfg.label} · 다시 확인하는 중… (${attempt}/2)`);
+        clearTimeout(timeout); timeout = setTimeout(() => job.abort(), 45000);
+      }
+      return askAI(cfg, { prompt, signal: job.signal, onActivity });
+    }, { signal: job.signal, max: 2, onWait: ({ attempt, max, waitMs, error }) => {
+      clearTimeout(timeout);
+      if (job === checkJob) result('busy', `${error.message} ${Math.round(waitMs / 1000)}초 뒤 다시 확인해요 (${attempt}/${max})`);
+    } });
     if (job !== checkJob || job.signal.aborted) return;
     const value = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
     if (value?.check !== token || model !== cfg.model) throw Error('요청한 확인 문구나 모델과 응답이 달라요.');
@@ -353,7 +372,8 @@ async function testConnection() {
   } catch (err) {
     if (job === checkJob) {
       verified.delete(tag(cfg));updateModel();
-      result('error', job.signal.aborted ? (received ? '응답 도중 45초간 새 내용이 오지 않았어요.' : '45초 안에 첫 응답이 오지 않았어요.') : err instanceof SyntaxError ? '응답에서 확인 문구를 읽지 못했어요.' : err.message);
+      const slow=cfg.provider==='gemini'?' Gemini 서버가 붐비면 첫 응답이 늦어요. 잠시 뒤 다시 확인하거나 추론 수준을 낮춰 보세요. 만들기에서는 같은 쪽을 자동으로 다시 보내요.':'';
+      result('error', job.signal.aborted ? (received ? '응답 도중 45초간 새 내용이 오지 않았어요.' : '45초 안에 첫 응답이 오지 않았어요.')+slow : err instanceof SyntaxError ? '응답에서 확인 문구를 읽지 못했어요.' : err.message+(err.retries>0?` 자동으로 ${err.retries}번 더 확인했어요. 잠시 뒤 다시 누르거나${cfg.provider==='gemini'?' 위 목록에서 다른 모델을 골라':''} 확인해 보세요.`:''));
       if(cfg.subscription&&!requireKey(cfg))setTimeout(()=>refreshLogin(),0);
     }
   } finally {
@@ -494,6 +514,11 @@ export function mountAI() {
     if(provider==='gemini')remember.checked=false;
     keyField(provider).value='';keyField(provider).dispatchEvent(new Event('input'));
     maskKeys();result('idle','선택한 키를 지웠어요.');
+  };
+  $('#gemini-pick').onchange = e => {
+    const v=e.target.value;
+    if (v) { gem.value=v; gem.dispatchEvent(new Event('input')); result('idle', verified.has(tag(aiConfig()))?'모델 응답 확인됨':`${v}로 바꿨어요. 연결 확인은 선택이에요.`); }
+    else { $('#ai-options').open=true; gem.focus(); gem.select(); }
   };
   $('#ai-check').onclick = testConnection;
   $('#ai-cancel').onclick = () => {finishCheck();result('idle','연결 확인을 중단했어요.');};
