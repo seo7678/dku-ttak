@@ -5,6 +5,7 @@ import {slidesFromPages} from './lib/parse.js';
 import {inferLesson,proposeEnd,buildScope,pageList} from './lib/scope.js';
 import {createLesson,lessonPlan,completedLesson,rememberPart} from './lib/lesson.js';
 import {checkpoint} from './lib/checkpoint.js';
+import {sendWithRetry,MAX_RETRIES} from './lib/retry.js';
 import {mountAI,aiConfig,requireKey,askAI,openAISettings} from './extras/ai.js';
 import {exportLesson} from './lib/print-lesson.js';
 import {mount as offline} from './extras/sw-register.js';
@@ -306,7 +307,7 @@ async function generate() {
   clearPartial();
   $('#save-progress').before($('#partial'));
   const task=job=new AbortController(), {signal}=task;
-  let timer,timeout=false,received=false,current='',requestAt=0,lastAt=0;
+  let timer,received=false,current='',requestAt=0,lastAt=0,attemptCtl=null,stalled=false,waitUntil=0,waitWhy='';
   view('busy');error();offerSnapshot();status('선택한 쪽을 준비하고 있어요.',0);
   $('#busy').scrollIntoView({block:'center'});
   let wake;
@@ -326,17 +327,46 @@ async function generate() {
     owner.saved=checkpoint.save(owner);offerSnapshot();
   }
   const tick=()=>{
+    if (waitUntil && !signal.aborted) {
+      const left=Math.max(0,Math.ceil((waitUntil-Date.now())/1000));
+      $('#work-time').textContent=`${left}초 뒤 다시 보내요`;
+      return;
+    }
     if (!requestAt || signal.aborted) return;
     const seconds=Math.floor((Date.now()-requestAt)/1000);
     const idle=Math.floor((Date.now()-lastAt)/1000);
     $('#work-time').textContent=`이번 요청 ${Math.floor(seconds/60)}분 ${seconds%60}초`;
-    if (idle>=20) $('#work-note').textContent=received ? `마지막 응답 후 ${idle}초가 지났어요. 새 내용이 오면 계속 진행해요.` : `첫 응답을 ${seconds}초째 기다리고 있어요. 같은 요청을 다시 보내지 않아요.`;
+    if (idle>=20) $('#work-note').textContent=received ? `마지막 응답 후 ${idle}초가 지났어요. 새 내용이 오면 계속 진행해요.` : `첫 응답을 ${seconds}초째 기다리고 있어요. 3분이 지나면 이 쪽만 다시 보내요.`;
   };
   const clock=setInterval(tick,1000);
-  // 경과 시간 표시와 실제 수신 신호를 분리한다. 타이머는 응답이 끊겼을 때만 만료된다.
+  // 경과 시간 표시와 실제 수신 신호를 분리한다. 타이머는 응답이 끊겼을 때만 만료되며, 그 요청 하나만 끊는다.
   function watch() {
     lastAt=Date.now();clearTimeout(timer);
-    timer=setTimeout(()=>{timeout=true;task.abort();},180000);
+    timer=setTimeout(()=>{stalled=true;attemptCtl?.abort();},180000);
+  }
+  // 끊김·서버 오류·분당 한도는 같은 묶음만 최대 2번 자동으로 다시 보낸다. 완료한 쪽은 다시 보내지 않는다.
+  function onWait({attempt,max,waitMs,error:e}) {
+    clearTimeout(timer);requestAt=0;received=false;
+    waitUntil=Date.now()+waitMs;
+    waitWhy=e.status===429?'사용 한도에 걸려':e.stalled?'응답이 멈춰':e.network?'연결이 끊겨':e.status>=500||e.status===408?'서버가 응답하지 못해':'응답이 끊겨';
+    status(`${current} ${waitWhy} 같은 쪽을 다시 보낼게요 (자동 재요청 ${attempt}/${max})`);
+    $('#work-note').textContent=`${/[가-힣]/.test(e.message)?e.message+' ':''}받은 쪽은 그대로 있어요. 기다리지 않으려면 중단 후 완료한 쪽 PDF를 받으세요.`;
+    tick();
+  }
+  function sendAttempt(cfg,args) {
+    return sendWithRetry(async attempt=>{
+      const ctl=attemptCtl=new AbortController();stalled=false;
+      const relay=()=>ctl.abort();signal.addEventListener('abort',relay,{once:true});
+      if(attempt){
+        waitUntil=0;requestAt=Date.now();received=false;watch();tick();
+        status(`${current} 다시 보낸 요청의 첫 응답을 기다리고 있어요 (자동 재요청 ${attempt}/${MAX_RETRIES})`);
+      }
+      try { return await askAI(cfg,{...args,signal:ctl.signal}); }
+      catch(e){
+        if(stalled && !signal.aborted) throw Object.assign(new Error(received?'응답 도중 3분 동안 새 내용이 오지 않았어요.':'3분 동안 첫 응답이 오지 않았어요.'),{uncertain:true,stalled:true});
+        throw e;
+      } finally { signal.removeEventListener('abort',relay); }
+    },{signal,onWait});
   }
   function onProgress(i,n,title,stage,batch) {
     clearTimeout(timer);requestAt=0;received=false;
@@ -360,7 +390,7 @@ async function generate() {
     $('#work-note').textContent=writing ? `응답 ${chars.toLocaleString('ko-KR')}자 수신 · 다 받으면 쪽 번호와 근거를 확인해요.` : 'DeepSeek가 요청을 처리 중이에요. 아직 해설 본문은 도착하지 않았어요.';
   }
   try {
-    const doc=await createLesson({meta,scope,batches,completed,originals,deferred,config,signal,send:askAI,onProgress,onActivity,
+    const doc=await createLesson({meta,scope,batches,completed,originals,deferred,config,signal,send:sendAttempt,onProgress,onActivity,
       onVerified:saveProgress,onDeferred:()=>saveProgress(),
       readImages:ids=>renderJpegPages(file,ids,{pdfDoc:pdf,enhance:config.pageImages,width:1280,quality:.87,
         maxEncoded:config.pageImages?2*1024*1024:Infinity,signal,onProgress:(i,n)=>{
@@ -407,10 +437,14 @@ async function generate() {
     if(job!==task || lesson!==owner) return;
     $('#api-run').before($('#partial'));
     view('range-panel');connection();
-    const why=timeout ? (received?'응답 도중 3분 동안 새 내용이 오지 않았어요.':'3분 동안 첫 응답이 오지 않았어요.') :
-      signal.aborted ? '만들기를 중단했어요.' : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.';
-    const uncertain=requestAt && (signal.aborted || e.uncertain);
-    error(`${current && !e.failedPage ? current+' · ' : ''}${why}${uncertain?' 자동으로 다시 보내지 않았어요. 보낸 요청은 사용량에 포함될 수 있어요.':''}`);
+    const why=signal.aborted ? '만들기를 중단했어요.' : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.';
+    const sent=requestAt || waitUntil;
+    const tries=e?.retries>0 ? ` 자동으로 ${e.retries}번 더 보냈지만 받지 못했어요.` : '';
+    const uncertain=sent && (signal.aborted || e.uncertain || e.status>=500);
+    const usage=/사용량에 포함/.test(why)?'':' 보낸 요청은 사용량에 포함될 수 있어요.';
+    const note=tries ? tries+usage : uncertain ? ' 자동으로 다시 보내지 않았어요.'+usage : '';
+    error(`${current && !e.failedPage ? current+' · ' : ''}${why}${note}`);
+    waitUntil=0;
     if (planSize(plan) && completed.length<batches.length && lesson.plan===plan) {
       if (partialLength!==`${planSize(plan)}:${verifiedCount(plan)}`) void preparePartial();
     }

@@ -1,6 +1,8 @@
 // Gemini REST call straight from the browser with the user's own key (BYOK). fetch is injectable for tests.
 // Optional images: pages of an annotated deck, each preceded by a text label such as "ink-p5" so the model can cite it.
 
+import { pacificReset } from './retry.js';
+
 export const DEFAULT_MODEL = 'gemini-3.6-flash';
 export const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-flash-latest'];
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -13,8 +15,24 @@ export class GeminiError extends Error {
   }
 }
 
-export function friendlyGeminiError(status, apiMessage = '') {
+/** 429 본문의 QuotaFailure·RetryInfo에서 하루 한도 여부와 권장 대기 시간을 읽는다. */
+export function geminiQuota(body) {
+  const details = Array.isArray(body?.error?.details) ? body.error.details : [];
+  const ids = details.flatMap(d => (Array.isArray(d?.violations) ? d.violations : []).map(v => `${v?.quotaId || ''} ${v?.quotaMetric || ''}`)).join(' ');
+  const delay = details.map(d => d?.retryDelay).find(v => typeof v === 'string');
+  const seconds = delay && /^\d+(\.\d+)?s$/.test(delay) ? parseFloat(delay) : NaN;
+  const out = {};
+  if (/PerDay/i.test(ids)) out.quota = 'day';
+  else if (/PerMinute/i.test(ids) || Number.isFinite(seconds)) out.quota = 'minute';
+  if (Number.isFinite(seconds)) out.retryAfterMs = Math.round(seconds * 1000);
+  if (/free_tier|FreeTier/i.test(ids)) out.freeTier = true;
+  return out;
+}
+
+export function friendlyGeminiError(status, apiMessage = '', quota = {}) {
   const m = String(apiMessage);
+  if (status === 429 && quota.quota === 'day') return `오늘 쓸 수 있는 Gemini${quota.freeTier ? ' 무료' : ''} 요청을 다 썼어요(하루 한도). ${pacificReset().label}에 다시 채워져요. 다른 모델로 전환하지 않았어요.`;
+  if (status === 429 && quota.quota === 'minute') return `Gemini${quota.freeTier ? ' 무료' : ''} 분당 한도에 걸렸어요(429). 잠시 기다린 뒤 이어서 보낼 수 있어요.`;
   if (status === 400 && /api key/i.test(m)) return '키가 올바르지 않아요. Google AI Studio에서 복사한 키 전체를 붙여넣었는지 확인해 주세요.';
   if (status === 413) return '보내는 내용이 너무 커요 (413). 선택한 쪽 수를 줄여 다시 시도해 주세요.';
   if (status === 400) {
@@ -66,7 +84,7 @@ export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, effort
     });
   } catch (e) {
     if (e?.name === 'AbortError') throw new GeminiError('요청을 취소했어요.', 0);
-    throw Object.assign(new GeminiError('네트워크 연결을 확인해 주세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.', 0), {uncertain:true});
+    throw Object.assign(new GeminiError('네트워크 연결을 확인해 주세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.', 0), {uncertain:true, network:true});
   }
   let body = null;
   try {
@@ -74,7 +92,10 @@ export async function generateWithGemini({ apiKey, model = DEFAULT_MODEL, effort
   } catch {
     /* non-JSON error body */
   }
-  if (!res.ok) throw new GeminiError(friendlyGeminiError(res.status, body?.error?.message), res.status);
+  if (!res.ok) {
+    const quota = res.status === 429 ? geminiQuota(body) : {};
+    throw Object.assign(new GeminiError(friendlyGeminiError(res.status, body?.error?.message, quota), res.status), quota);
+  }
   const cand = body?.candidates?.[0];
   if (cand?.finishReason && cand.finishReason !== 'STOP') {
     throw new GeminiError(cand.finishReason === 'MAX_TOKENS' ? 'Gemini 응답이 중간에 끊겼어요. 범위를 줄여 다시 시도해 주세요.' : 'Gemini가 답변을 완성하지 못했어요. 입력을 확인해 주세요.', res.status);

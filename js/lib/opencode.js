@@ -45,7 +45,7 @@ async function readStream(response, onActivity, signal) {
             upstream:'OpenCode가 해설 작성 중 오류를 보냈어요. 잠시 후 다시 시도해 주세요.',
             format:INVALID_REPLY,
           };
-          if (Object.hasOwn(reasons,part.reason)) throw Object.assign(new Error(reasons[part.reason]), {uncertain:true});
+          if (Object.hasOwn(reasons,part.reason)) throw Object.assign(new Error(reasons[part.reason]), {uncertain:true, reason:part.reason});
           throw Error();
         }
         if ('text' in part) return part;
@@ -103,15 +103,17 @@ export async function generateWithOpenCode({apiKey, model = 'deepseek-v4.1-flash
     });
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') throw new Error(CANCELED);
-    const target = goRelay ? '네트워크 연결' : hostedConsole ? '웹 로그인과 네트워크' : '이 PC의 로컬 서버';
-    throw Object.assign(new Error(`${target}를 확인하세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.`), {uncertain:true});
+    const target = goRelay ? '네트워크 연결을' : hostedConsole ? '웹 로그인과 네트워크를' : '이 PC의 로컬 서버를';
+    throw Object.assign(new Error(`${target} 확인하세요. 이미 보낸 요청은 사용량에 포함될 수 있어요.`), {uncertain:true, network:true});
   }
 
   if (signal?.aborted) throw new Error(CANCELED);
   if (!response || typeof response.ok !== 'boolean') throw new Error(INVALID_REPLY);
   if (!response.ok) {
     const message = hostedConsole && response.status===401 ? '웹 로그인과 OpenCode API 키를 확인하세요. 자동으로 재전송하지 않아요.' : statusMessage(response.status);
-    throw Object.assign(new Error(message), {status:response.status, uncertain:[408,504].includes(response.status)});
+    const after = Number(response.headers?.get?.('Retry-After'));
+    throw Object.assign(new Error(message), {status:response.status, uncertain:[408,504].includes(response.status),
+      ...(response.status===429 && Number.isFinite(after) && after>0 ? {retryAfterMs:after*1000} : {})});
   }
 
   let body;
