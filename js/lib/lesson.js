@@ -56,11 +56,11 @@ export function verifyBatch(raw, batch, engine) {
     s.stage=card?.stage || '';
     s.flow=card?.flow || '';
     s.nonContent=card?.nonContent;
-    if (s.missing) throw Error(`선택한 ${s.slide}쪽이 AI 응답에서 빠졌어요. 불완전한 해설지는 저장하지 않았어요.`);
+    if (s.missing) throw Object.assign(Error(`선택한 ${s.slide}쪽이 AI 응답에서 빠졌어요.`),{failedPage:s.slide});
     // Count only core summary text that will survive the workbook's display filters.
     const {brief}=materials({slide:s.slide, summary:s.summary}, {allowedRefs:refs=>refs.length>0 && refs.every(validRef)});
     if (!s.nonContent && !brief.some(entry=>entry.kind==='ai' && !entry.detail)) {
-      throw Error(`${s.slide}쪽에 핵심 해설이 없어 멈췄어요. 범위는 그대로 유지했어요.`);
+      throw Object.assign(Error(`${s.slide}쪽에 핵심 해설이 없어 멈췄어요. 범위는 그대로 유지했어요.`),{failedPage:s.slide});
     }
     if (!s.title || /^\d+$/.test(s.title)) s.title=source.title;
     if (!source.text.trim() && !photos.has(s.slide)) {
@@ -77,6 +77,35 @@ export function lessonPlan(scope, config, allowOriginals = false) {
   const originals = allowOriginals ? blank : [];
   const pages = originals.length ? scope.pages.filter(s=>s.text.trim()) : scope.pages;
   return {blank, originals, batches:lessonBatches({pages}, config)};
+}
+
+// 완료된 묶음만으로 독립된 문서를 만든다. 원본 번호와 검증된 근거는 그대로 둔다.
+export function completedLesson({meta, scope, batches, completed}) {
+  if (!completed.length) return null;
+  const slides=[], questions=[];
+  for (const [i,part] of completed.entries()) {
+    const batch=batches[i];
+    if (!batch || part.batch!==batch || part.slides.length!==batch.slides.length ||
+        part.slides.some((s,j)=>s.slide!==batch.slides[j].index || !scope.indices.includes(s.slide))) {
+      throw Error('저장할 해설의 범위가 바뀌었어요.');
+    }
+    slides.push(...part.slides); questions.push(...part.questions);
+  }
+  return {...meta,progress:slides.at(-1).slide,scopeIndices:slides.map(s=>s.slide),slides,questions};
+}
+
+// 완성된 JSON이지만 뒤쪽 해설이 빠졌다면 앞부분을 그 범위만으로 다시 검증한다.
+// 실패한 쪽에 의존하는 문장과 문제는 내보내지 않는다. 중간 스트림은 여기까지 오지 않는다.
+function keepVerifiedPrefix(text, batch, config, batches, completed) {
+  for (let n=batch.slides.length-1;n>0;n--) {
+    const [prefix]=lessonBatches({pages:batch.slides.slice(0,n)},config);
+    let result;
+    try { result=verifyBatch(text,prefix,config.provider); } catch { continue; }
+    const rest=lessonBatches({pages:batch.slides.slice(n)},config);
+    batches.splice(completed.length,1,prefix,...rest);
+    completed.push({batch:prefix,slides:result.slides,questions:result.questions});
+    return;
+  }
 }
 
 export async function createLesson({meta, scope, batches, config, signal, readImages, send, onProgress, onActivity,
@@ -105,7 +134,12 @@ export async function createLesson({meta, scope, batches, config, signal, readIm
     onProgress(i,batches.length,'핵심 해설 작성 중','request');
     const {text}=await send(config,{prompt:prompt.text,images:attachments,signal,onActivity});
     signal.throwIfAborted();
-    const result=verifyBatch(text,batch,config.provider);
+    let result;
+    try { result=verifyBatch(text,batch,config.provider); }
+    catch (err) {
+      if (err.failedPage) keepVerifiedPrefix(text,batch,config,batches,completed);
+      throw err;
+    }
     completed.push({batch,slides:result.slides,questions:result.questions});
     cards.push(...result.slides);
     questions.push(...result.questions);

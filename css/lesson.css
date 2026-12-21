@@ -51,7 +51,12 @@
 #pick-pages button[data-last]::after { content:''; position:absolute; right:-5px; top:-3px; bottom:-3px; width:3px; border-radius:1.5px; background:var(--accent); }
 #pick-pages { padding:4px 8px 4px 4px; }
 .selection { font-size:.96rem; font-weight:650; }
-#api-run, #download { width:100%; min-height:54px; font-size:1.08rem; border-radius:7px; font-weight:700; }
+#api-run, #download, #partial-download { width:100%; min-height:54px; font-size:1.08rem; border-radius:7px; font-weight:700; }
+#partial { text-align:center; margin-block:14px; scroll-margin-top:86px; }
+#partial-download { text-decoration:none; overflow-wrap:anywhere; white-space:normal; }
+#partial-status { word-break:keep-all; overflow-wrap:anywhere; }
+#partial:not([hidden]) + #api-run { background:white; color:var(--accent); border:1px solid var(--accent); min-height:48px; }
+#partial:not([hidden]) + #api-run:hover { background:var(--accent-wash); }
 #api-scope, #busy, #result { text-align:center; }
 #busy, #result { padding:clamp(24px,8vh,84px) 0; }
 #result h2 { margin-bottom:8px; }

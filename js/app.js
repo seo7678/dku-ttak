@@ -3,7 +3,7 @@ import {$,h,store,toast} from './ui/dom.js';
 import {extractPdfPages,renderJpegPages,openDoc} from './ui/vendor.js';
 import {slidesFromPages} from './lib/parse.js';
 import {inferLesson,proposeEnd,buildScope,pageList} from './lib/scope.js';
-import {createLesson,lessonPlan} from './lib/lesson.js';
+import {createLesson,lessonPlan,completedLesson} from './lib/lesson.js';
 import {mountAI,aiConfig,requireKey,askAI,openAISettings} from './extras/ai.js';
 import {exportLesson} from './lib/print-lesson.js';
 import {mount as offline} from './extras/sw-register.js';
@@ -25,7 +25,17 @@ function view(id) {
   for(const name of ['work-step','work-count','work-time','work-note']) $('#'+name).textContent='';
 }
 const numbers = pages=>pageList(pages.map(p=>p.index));
+let partialTask,partialUrl;
+function clearPartial() {
+  partialTask?.abort();partialTask=null;
+  if (partialUrl) URL.revokeObjectURL(partialUrl);
+  partialUrl=null;
+  $('#partial-download').removeAttribute('href');
+  $('#partial-download').hidden=$('#partial-rebuild').hidden=$('#partial').hidden=true;
+  $('#partial-status').textContent='';
+}
 function clearPlan() {
+  clearPartial();
   if (lesson) lesson.plan=null;
   $('#original-only').checked=false;
   $('#resume-info').hidden=true;
@@ -165,11 +175,47 @@ async function read(file) {
   } finally {if (job===task) job=null;}
 }
 
+function pdfName(meta, suffix='') {
+  const name=[meta.course || '수업',meta.week && `${meta.week}주차`,'해설지',suffix].filter(Boolean).join('_');
+  return name.replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
+}
+
+// 중단된 AI 요청의 signal과 분리한다. 미완성 응답을 쓰거나 AI를 다시 호출하지 않는다.
+async function preparePartial() {
+  const plan=lesson?.plan;
+  if (!plan?.completed.length || plan.completed.length===plan.batches.length) return;
+  clearPartial();
+  const task=partialTask=new AbortController();
+  const link=$('#partial-download'), note=$('#partial-status');
+  $('#partial').hidden=false;
+  note.textContent='완료한 쪽을 PDF로 묶고 있어요.';
+  try {
+    const doc=completedLesson({...plan,scope:lesson.scope,meta:lesson.meta});
+    const ids=doc.scopeIndices, range=pageList(ids);
+    const result=await exportLesson(lesson.file,doc,{signal:task.signal,onProgress:(i,n)=>{
+      if (task===partialTask) note.textContent=`완료한 쪽 PDF 준비 중  ${i} / ${n}쪽`;
+    }});
+    if (task!==partialTask || lesson?.plan!==plan) return;
+    const label=range.includes(',')?`선택${ids.length}장`:`${range}쪽`;
+    link.download=pdfName(doc,`부분본_${label}`);
+    link.href=partialUrl=URL.createObjectURL(result.blob);
+    link.textContent=range.length>22?`완료한 ${ids.length}장 PDF 받기`:`${range}쪽 PDF 받기`;
+    link.hidden=false;
+    note.textContent=`부분본 · 본문 ${result.body}장${result.pages>result.body?` + 부록 ${result.pages-result.body}장`:''} · AI에 다시 보내지 않아요.`;
+  } catch {
+    if (task!==partialTask) return;
+    note.textContent='PDF를 묶지 못했어요. 완료한 해설은 이 탭에 남아 있어요.';
+    $('#partial-rebuild').hidden=false;
+  } finally { if (task===partialTask) partialTask=null; }
+}
+$('#partial-rebuild').onclick=preparePartial;
+
 async function generate() {
   if(job || !lesson?.scope.indices.length) return;
   const config=aiConfig();
   if(!requireKey(config)) return openAISettings(true);
   const {scope,meta,file}=lesson;
+  clearPartial();
   const task=job=new AbortController(), {signal}=task;
   const {batches,completed,originals}=currentPlan(config);
   let timer,timeout=false,received=false,current='',requestAt=0,lastAt=0;
@@ -228,8 +274,7 @@ async function generate() {
     if (job!==task || lesson.scope!==scope) return;
     releaseResult(); resultUrl=URL.createObjectURL(result.blob);
     const download=$('#download');download.href=resultUrl;
-    const name=[meta.course || '수업',meta.week && `${meta.week}주차`,'해설지'].filter(Boolean).join('_');
-    download.download=name.replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
+    download.download=pdfName(meta);
     $('#result-line').style.setProperty('--p',String(lesson.pages.length?Math.max(...scope.indices)/lesson.pages.length:0));
     const extras=[];
     if(result.details) extras.push('보충 설명');
@@ -245,8 +290,11 @@ async function generate() {
     const why=timeout ? (received?'응답 도중 3분 동안 새 내용이 오지 않았어요.':'3분 동안 첫 응답이 오지 않았어요.') :
       signal.aborted ? '만들기를 중단했어요.' : /[가-힣]/.test(e.message) ? e.message : '해설지를 만들지 못했어요. 선택한 범위는 그대로예요.';
     const uncertain=requestAt && (signal.aborted || e.uncertain);
-    error(`${current ? current+' · ' : ''}${why}${uncertain?' 자동으로 다시 보내지 않았어요. 보낸 요청은 사용량에 포함될 수 있어요.':''}`);
-    $('#error').scrollIntoView({block:'nearest'});
+    error(`${current && !e.failedPage ? current+' · ' : ''}${why}${uncertain?' 자동으로 다시 보내지 않았어요. 보낸 요청은 사용량에 포함될 수 있어요.':''}`);
+    if (completed.length && completed.length<batches.length && lesson.plan?.completed===completed) {
+      void preparePartial();
+      $('#partial').scrollIntoView({block:'center'});
+    } else $('#error').scrollIntoView({block:'nearest'});
   } finally { clearTimeout(timer);clearInterval(clock);if(job===task) job=null; }
 }
 
