@@ -74,7 +74,7 @@ export async function captureWorkbookPage(page, {width=1600, kind='base', ocr, s
 
 function guideEntry(slide,scope){
   const entry={kind:'slide',label:'원본',refs:['P'+slide.slide]};
-  if(slide.nonContent==='pending')return {...entry,lead:'해설 보류',text:'근거가 분명한 핵심 해설을 받지 못해 원본과 필기를 그대로 실었습니다. 웹에서 보류한 쪽만 다시 요청할 수 있습니다.'};
+  if(slide.nonContent==='pending')return {...entry,lead:'해설 보류',text:'근거가 분명한 핵심 해설을 받지 못해 이 쪽은 교안과 필기 칸만 실었습니다. 웹에서 보류한 쪽만 다시 만들 수 있습니다.'};
   if(slide.nonContent==='unreadable')return {...entry,lead:'판독 불가',text:'내용을 판독할 수 없어 해설을 덧붙이지 않았습니다. 위 원본을 직접 확인하세요.'};
   const pages=scope.slides??[slide],index=pages.findIndex(s=>s.slide===slide.slide);
   const range=pages.length===1 ? `${slide.slide}쪽` : `첫 쪽 ${pages[0].slide}쪽 · 마지막 쪽 ${pages.at(-1).slide}쪽`;

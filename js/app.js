@@ -131,13 +131,13 @@ function connection() {
   if (blank.length) {
     const vision=config.label==='DeepSeek V4 Pro'?'DeepSeek V4.1 Flash 또는 Gemini':'Gemini';
     $('#text-warning').textContent=`${numbers(blank)}쪽은 추출할 글자가 없어 이 모델이 읽을 수 없어요. 그림과 필기까지 해설하려면 AI 연결에서 ${vision}를 선택하세요.`;
-    $('#original-label').textContent=`${numbers(blank)}쪽은 해설 없이 원본만 포함`;
+    $('#original-label').textContent=`${numbers(blank)}쪽은 해설 없이 교안만 넣기`;
   }
   const blocked=blank.length && !originals.length;
   button.disabled=!scope.indices.length || !!blocked;
   const range=fullPrefix?`${scope.progress}쪽까지`:`선택한 ${scope.indices.length}쪽`;
   const next=batches[completed.length], remaining=batches.length-completed.length;
-  button.textContent=!scope.indices.length?'마지막으로 배운 쪽을 골라 주세요':blocked?(allBlank?'이미지를 읽는 AI가 필요해요':'원본만 넣을지 선택해 주세요'):
+  button.textContent=!scope.indices.length?'마지막으로 배운 쪽을 골라 주세요':blocked?(allBlank?'이미지를 읽는 AI가 필요해요':'해설 없이 넣을지 선택해 주세요'):
     completed.length?(next?`${next.slides[0].index}쪽부터 이어 만들기`:'PDF 다시 묶기'):`${range} 해설지 만들기`;
   const media=batches.some(b=>b.picturePages.length)?'선택한 쪽의 글과 전체 이미지(손필기 포함)':'추출된 글만';
   $('#api-scope').textContent=button.disabled?'':!remaining?'AI에 다시 보내지 않고 PDF만 만들어요.':ready ? `${config.label}에 ${media} 전송 · ${remaining}회 요청 · 사용 한도나 요금이 적용될 수 있어요.` : `처음 한 번 AI 연결이 필요해요. 연결 전에는 교안을 보내지 않아요.`;
@@ -247,7 +247,7 @@ function qualityNote(doc,result) {
   const review=doc.slides.filter(s=>s.review && !s.nonContent).map(s=>s.slide);
   const unreadable=doc.slides.filter(s=>s.nonContent==='unreadable').map(s=>s.slide);
   if(review.length)lines.push(`${pageList(review)}쪽은 불확실한 부분을 뺐어요. 원본과 대조하세요.`);
-  if(unreadable.length)lines.push(`${pageList(unreadable)}쪽은 판독이 어려워 원본만 담았어요.`);
+  if(unreadable.length)lines.push(`${pageList(unreadable)}쪽은 판독이 어려워 해설 없이 교안과 필기 칸만 넣었어요.`);
   if(result.substitutions?.length)lines.push(`글꼴에 없는 기호 ${result.substitutions.length}종을 뜻이나 유니코드 번호로 표기했어요.`);
   return lines.length?'\n'+lines.join('\n'):'';
 }
@@ -258,7 +258,7 @@ function offerSnapshot() {
   $('#save-progress').hidden=!show || !!partialTask || partialLength===`${n}:${verifiedCount(plan)}`;
   $('#save-progress').textContent=`지금까지 만든 ${n}장 PDF 준비`;
   $('#work-deferred').hidden=!plan?.deferred.size;
-  if(plan?.deferred.size)$('#work-deferred').textContent=`${pendingNumbers(plan)}쪽은 원본과 필기를 그대로 두고 해설만 보류했어요. 나중에 해당 쪽만 다시 만들 수 있어요.`;
+  if(plan?.deferred.size)$('#work-deferred').textContent=`${pendingNumbers(plan)}쪽은 핵심 해설만 보류하고 교안과 필기 칸은 해설지 양식 그대로 넣어요. 나중에 해당 쪽만 다시 만들 수 있어요.`;
   $('#progress-hint').hidden=!show;
   $('#progress-hint').textContent=lesson?.saved===false ? '이 탭에서만 보관 중이에요. 새로고침 전에 PDF를 받으세요.' : 'PDF를 준비해도 나머지 해설은 계속 만들어요. 중단하면 완료한 쪽을 받을 수 있어요.';
 }
@@ -283,7 +283,7 @@ async function preparePartial() {
     partialBlob=result.blob;link.href=partialUrl=URL.createObjectURL(result.blob);
     link.textContent=range.length>22?`완료한 ${ids.length}장 PDF 받기`:`${range}쪽 PDF 받기`;
     link.hidden=false;partialLength=`${ids.length}:${verified}`;
-    const held=doc.pending.length?`\n${pageList(doc.pending)}쪽은 해설을 보류하고 원본만 담았어요.`:'';
+    const held=doc.pending.length?`\n${pageList(doc.pending)}쪽은 핵심 해설 없이 교안과 필기 칸만 넣었어요.`:'';
     note.textContent=`부분본 · 본문 ${result.body}장${result.pages>result.body?` + 부록 ${result.pages-result.body}장`:''} · AI에 다시 보내지 않아요.`+held+qualityNote(doc,result);
     if (document.activeElement===$('#error'))link.focus({preventScroll:true});
   } catch {
@@ -417,11 +417,11 @@ async function generate() {
     download.download=pdfName(meta,held?'해설보류포함':'');
     $('#result').toggleAttribute('data-pending',!!held);
     $('#result .ready-icon').textContent=held?'!':'✓';
-    $('#result h2').textContent=held?(held===1?`${range}쪽은 원본만 담았어요.`:`${held}장은 원본만 담았어요.`):'해설지가 준비됐어요.';
+    $('#result h2').textContent=held?(held===1?`${range}쪽은 핵심 해설 없이 넣었어요.`:`${held}장은 핵심 해설 없이 넣었어요.`):'해설지가 준비됐어요.';
     download.textContent=held?`전체 ${result.pages}쪽 PDF 받기`:'해설지 PDF 받기';
     $('#retry-panel').hidden=!held;
     if(held){
-      $('#retry-info').textContent=`${range}쪽은 핵심 해설을 확인하지 못해 원본과 필기만 담았어요.`;
+      $('#retry-info').textContent=`${range}쪽은 핵심 해설을 확인하지 못해 교안과 필기 칸만 해설지 양식으로 넣었어요.`;
       $('#retry-cost').textContent=`완료한 쪽은 다시 보내지 않아요. ${config.label}에 ${batches.length-completed.length}회 요청하며 사용 한도나 요금이 적용될 수 있어요.`;
       $('#retry-pages').textContent=range.length<=18?`${range}쪽 해설만 다시 만들기`:`보류한 ${held}장만 다시 만들기`;
     }
@@ -431,7 +431,7 @@ async function generate() {
     if(result.questions) extras.push(`연습문제 ${result.questions}개와 풀이`);
     $('#result-scope').textContent=`교안 ${pageList(scope.indices)}쪽 · 본문 ${result.body}장` +
       (extras.length ? `\n부록 ${result.pages-result.body}장 · ${extras.join(' · ')}` : '');
-    if (originals.length) $('#result-scope').textContent+=`\n${numbers(originals)}쪽은 해설 없이 원본만 포함했어요.`;
+    if (originals.length) $('#result-scope').textContent+=`\n${numbers(originals)}쪽은 해설 없이 교안과 필기 칸만 넣었어요.`;
     $('#download-info').textContent=`PDF ${(result.blob.size/1048576).toFixed(1)} MB  ·  ${result.pages}쪽  ·  저장 후 평소 쓰던 필기앱에서 여세요.`+qualityNote(doc,result);
     clearPartial();view('result');download.focus();
     return {ok:true,blob:result.blob,name:download.download,held,pages:result.pages};
@@ -523,7 +523,7 @@ async function runBatch() {
     if(batch!==run) return;
     if(out?.ok) {
       keep(run,it,out.blob,out.name);it.state=out.held?'part':'done';
-      it.note=out.held?`${out.held}장은 해설을 보류하고 원본만 담았어요 · ${out.pages}쪽`:`완료 · PDF ${out.pages}쪽`;
+      it.note=out.held?`${out.held}장은 핵심 해설 없이 교안만 넣었어요 · ${out.pages}쪽`:`완료 · PDF ${out.pages}쪽`;
     } else {
       if(lastPartial) await lastPartial.catch(()=>{});
       const part=partialBlob;

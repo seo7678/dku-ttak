@@ -142,7 +142,7 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{},pdfDoc}={}
       const n=s.slide,stage=groups.get(s.stage);
       const guide={cover:'표지',divider:'구분 페이지',unreadable:'판독 불가',pending:'해설 보류'}[s.nonContent];
       if(i)pdf.addPage();mark(`P${n}`,pageNo());
-      const flow=s.nonContent==='pending'?'원본 보존 · 해설 없이 수록':s.nonContent==='unreadable'?'원본 확인 필요':'선택 범위 안내';
+      const flow=s.nonContent==='pending'?'교안·필기 수록 · 핵심 해설 없음':s.nonContent==='unreadable'?'원본 확인 필요':'선택 범위 안내';
       header(guide?{slide:n,title:guide,stage:guide,flow}:s,meta,stage);
       const src=await input.getPage(n);let end;
       try{
@@ -158,7 +158,7 @@ export async function exportLesson(file,doc,{signal,onProgress=()=>{},pdfDoc}={}
       const extra=[...rest,...more];
       // 해설을 원본 직후에 두고, 그 아래는 전폭 필기 공간으로 남긴다.
       const top=end+4;
-      ruled(end,top,height,colorAt(stage),guide?'원본 안내':s.review?'핵심해설 · 판독 불확실한 부분 제외':undefined);
+      ruled(end,top,height,colorAt(stage),guide?'쪽 안내':s.review?'핵심해설 · 판독 불확실한 부분 제외':undefined);
       let y=top+10;
       for(const b of blocks){for(const row of b.rows){drawRow(row,left,y);y+=b.step;}y+=1.2;}
       if(extra.length){

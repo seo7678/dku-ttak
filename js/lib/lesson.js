@@ -254,7 +254,7 @@ export async function createLesson({meta, scope, batches, config, signal, readIm
   const {slides:cards,questions,pending}=completedLesson({meta,scope,batches,completed,deferred});
   for (const page of originals) {
     if (config.provider!=='opencode' || page.text.trim() || !scope.pages.includes(page)) throw Error('원본으로 넣을 쪽을 다시 확인해 주세요.');
-    cards.push({slide:page.index,title:page.title,originalText:'',stage:'원본만 수록',flow:'텍스트가 없는 쪽',
+    cards.push({slide:page.index,title:page.title,originalText:'',stage:'교안만 수록',flow:'텍스트가 없는 쪽',
       summary:[],notes:[],emphasis:[],pitfalls:[]});
   }
   if (originals.length) cards.sort((a,b)=>a.slide-b.slide);
